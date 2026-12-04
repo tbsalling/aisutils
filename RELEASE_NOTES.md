@@ -1,14 +1,20 @@
 # Release Notes
 
-## [1.1.5] – Unreleased
+## [2.0.0] – 2026-12-04
+
+### Breaking Changes
+- **Double-precision coordinates**: `AISTrack.getLatitude()` and `getLongitude()` now return `Double` rather than `Float`. Applications must update their source and recompile.
+- **Unavailable values**: Unavailable track coordinates, speed, and course now return `null`. Heading and timestamp fields may also return `null`, as decoded by AISmessages 6.0.0. Numeric expression filters do not match missing readings, including for `!=`.
+- **AISmessages 6.0.0**: Its public API is not binary-compatible with 5.x and its decoded values have changed. Applications using it directly must recompile and review its upgrade notes.
 
 ### New Features
 - **KML Export**: New `KMLExporter` class allows exporting tracked vessel positions to KML format for visualization in Google Earth and other compatible applications. Supports exporting all tracks or a single track.
 
 ### Improvements
 - **Java 25**: Updated minimum Java version requirement to Java 25, enabling use of modern language features.
-- **Updated dependencies**: Upgraded `aismessages` to 5.0.0 and Guava to 32.0.0-jre.
+- **Updated dependencies**: Upgraded `aismessages` to 6.0.0 and Guava to 33.7.2-jre.
 - **Comprehensive test coverage**: Added unit tests using the Arrange-Act-Assert pattern with Mockito for mocked dependencies.
+- **KML numeric formatting**: Coordinates and numeric values use decimal points regardless of the system locale.
 
 ### Bug Fixes
 - Removed Java module descriptor (`module-info.java`) to resolve compatibility issues with downstream projects.

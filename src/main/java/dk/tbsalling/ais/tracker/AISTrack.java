@@ -325,37 +325,55 @@ public final class AISTrack {
         return staticDataReport != null ? staticDataReport.getToPort() : aidToNavigationReport != null ? aidToNavigationReport.getToPort() : null;
     }
 
-    public Float getLatitude()  {
+    /**
+     * @return latitude in degrees, or null if unavailable
+     */
+    public Double getLatitude()  {
         if (dynamicDataReport != null) {
-            return dynamicDataReport.getLatitude();
+            return availableCoordinate(dynamicDataReport.getLatitude());
         } else if (aidToNavigationReport != null) {
-            return aidToNavigationReport.getLatitude();
+            return availableCoordinate(aidToNavigationReport.getLatitude());
         } else {
             return null;
         }
     }
 
-    public Float getLongitude()  {
+    /**
+     * @return longitude in degrees, or null if unavailable
+     */
+    public Double getLongitude()  {
         if (dynamicDataReport != null) {
-            return dynamicDataReport.getLongitude();
+            return availableCoordinate(dynamicDataReport.getLongitude());
         } else if (aidToNavigationReport != null) {
-            return aidToNavigationReport.getLongitude();
+            return availableCoordinate(aidToNavigationReport.getLongitude());
         } else {
             return null;
         }
     }
 
+    private Double availableCoordinate(double value) {
+        return Double.isNaN(value) ? null : value;
+    }
+
+    /**
+     * @return speed over ground in knots, or null if unavailable
+     */
     public Float getSpeedOverGround()  {
         if (dynamicDataReport != null) {
-            return dynamicDataReport.getSpeedOverGround();
+            float value = dynamicDataReport.getSpeedOverGround();
+            return Float.isNaN(value) ? null : value;
         } else {
             return null;
         }
     }
 
+    /**
+     * @return course over ground in degrees, or null if unavailable
+     */
     public Float getCourseOverGround()  {
         if (dynamicDataReport != null) {
-            return dynamicDataReport.getCourseOverGround();
+            float value = dynamicDataReport.getCourseOverGround();
+            return Float.isNaN(value) ? null : value;
         } else {
             return null;
         }

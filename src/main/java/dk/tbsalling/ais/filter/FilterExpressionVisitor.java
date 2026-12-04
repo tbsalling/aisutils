@@ -43,7 +43,7 @@ class FilterExpressionVisitor extends AisFilterBaseVisitor<Predicate<AISMessage>
         ToIntFunction<AISMessage> lhs = aisMessage -> aisMessage.getMessageType().getCode();
         AisFilterParser.CompareToContext compareToOperator = ctx.compareTo();
         int rhs = Integer.valueOf(ctx.INT().getText());
-        return createCompareToInt(null, lhs, compareToOperator, rhs);
+        return createCompareToInt(lhs, compareToOperator, rhs);
     }
 
     @Override
@@ -60,7 +60,7 @@ class FilterExpressionVisitor extends AisFilterBaseVisitor<Predicate<AISMessage>
         ToIntFunction<AISMessage> lhs = aisMessage -> aisMessage.getSourceMmsi().getMmsi();
         AisFilterParser.CompareToContext compareToOperator = ctx.compareTo();
         int mmsi = Integer.valueOf(ctx.INT().getText());
-        return createCompareToInt(null, lhs, compareToOperator, mmsi);
+        return createCompareToInt(lhs, compareToOperator, mmsi);
     }
 
     @Override
@@ -74,54 +74,31 @@ class FilterExpressionVisitor extends AisFilterBaseVisitor<Predicate<AISMessage>
 
     @Override
     public Predicate<AISMessage> visitSogCog(AisFilterParser.SogCogContext ctx) {
-        String fieldName = ctx.getChild(0).getText();
         AisFilterParser.CompareToContext compareToOperator = ctx.compareTo();
 
+        ToDoubleFunction<AISMessage> lhs = extractDoubleFromAisMessageOrAisTrack(
+            aisMessage -> (double) (ctx.SOG() != null
+                ? ((DynamicDataReport) aisMessage).getSpeedOverGround()
+                : ((DynamicDataReport) aisMessage).getCourseOverGround()),
+            aisTrack -> {
+                Float value = ctx.SOG() != null ? aisTrack.getSpeedOverGround() : aisTrack.getCourseOverGround();
+                return value == null ? Double.NaN : value.doubleValue();
+            }
+        );
         if (ctx.FLOAT() != null) {
-            ToDoubleFunction<AISMessage> lhs = extractDoubleFromAisMessageOrAisTrack(
-                aisMessage -> {
-                    if (ctx.SOG() != null)
-                        return Double.valueOf(((DynamicDataReport) aisMessage).getSpeedOverGround());
-                    else
-                        return Double.valueOf(((DynamicDataReport) aisMessage).getCourseOverGround());
-                },
-                aisTrack -> {
-                    Float value;
-                    if (ctx.SOG() != null)
-                        value = aisTrack.getSpeedOverGround();
-                    else
-                        value = aisTrack.getCourseOverGround();
-                    return value == null ? 0.0d : Double.valueOf(value); // Assume 0.0 if not known
-                }
-            );
-
             double rhs = Double.valueOf(ctx.FLOAT().getText());
-            return createCompareToDouble(fieldName, lhs, compareToOperator, rhs);
+            return createCompareToDouble(lhs, compareToOperator, rhs);
         } else {
-            ToIntFunction<AISMessage> lhs = extractIntFromAisMessageOrAisTrack(
-                aisMessage -> {
-                    if (ctx.SOG() != null)
-                        return (int) ((DynamicDataReport) aisMessage).getSpeedOverGround();
-                    else
-                        return (int) ((DynamicDataReport) aisMessage).getCourseOverGround();
-                },
-                aisTrack -> {
-                    if (ctx.SOG() != null)
-                        return aisTrack.getSpeedOverGround() == null ? 0 : aisTrack.getSpeedOverGround().intValue();
-                    else
-                        return aisTrack.getCourseOverGround() == null ? 0 : aisTrack.getCourseOverGround().intValue();
-                }
-            );
-
             int rhs = Integer.valueOf(ctx.INT().getText());
-            return createCompareToInt(fieldName, lhs, compareToOperator, rhs);
+            return createCompareToDouble(message -> {
+                double value = lhs.applyAsDouble(message);
+                return Double.isNaN(value) ? Double.NaN : (int) value;
+            }, compareToOperator, rhs);
         }
     }
 
     @Override
     public Predicate<AISMessage> visitLatLng(AisFilterParser.LatLngContext ctx) {
-        String fieldName = ctx.getChild(0).getText();
-
         ToDoubleFunction<AISMessage> lhs = extractDoubleFromAisMessageOrAisTrack(
             aisMessage -> {
                 if (ctx.LAT() != null)
@@ -130,12 +107,12 @@ class FilterExpressionVisitor extends AisFilterBaseVisitor<Predicate<AISMessage>
                     return Double.valueOf(((DynamicDataReport) aisMessage).getLongitude());
             },
             aisTrack -> {
-                Float value;
+                Double value;
                 if (ctx.LAT() != null)
                     value = aisTrack.getLatitude();
                 else
                     value = aisTrack.getLongitude();
-                return value == null ? 0.0d : Double.valueOf(value); // Assume 0.0 if not known
+                return value == null ? Double.NaN : value;
             }
         );
 
@@ -143,22 +120,7 @@ class FilterExpressionVisitor extends AisFilterBaseVisitor<Predicate<AISMessage>
 
         double rhs = Double.valueOf(ctx.FLOAT().getText());
 
-        return createCompareToDouble(fieldName, lhs, compareToOperator, rhs);
-    }
-
-    private ToIntFunction<AISMessage> extractIntFromAisMessageOrAisTrack(Function<AISMessage, Integer> extractIntFromAisMessage, Function<AISTrack, Integer> extractIntFromAisTrack) {
-        return aisMessage -> {
-            if (aisMessage instanceof DynamicDataReport) {
-                tracker.update(aisMessage);
-                return extractIntFromAisMessage.apply(aisMessage);
-            } else if (aisMessage instanceof StaticDataReport) {
-                tracker.update(aisMessage);
-                AISTrack aisTrack = tracker.getAisTrack(aisMessage.getSourceMmsi().getMmsi());
-                return extractIntFromAisTrack.apply(aisTrack);
-            } else {
-                return 0; // Assume 0 message is not relevant / should never happen
-            }
-        };
+        return createCompareToDouble(lhs, compareToOperator, rhs);
     }
 
     private ToDoubleFunction<AISMessage> extractDoubleFromAisMessageOrAisTrack(Function<AISMessage, Double> extractDoubleFromAisMessage, Function<AISTrack, Double> extractDoubleFromAisTrack) {
@@ -171,67 +133,53 @@ class FilterExpressionVisitor extends AisFilterBaseVisitor<Predicate<AISMessage>
                 AISTrack aisTrack = tracker.getAisTrack(aisMessage.getSourceMmsi().getMmsi());
                 return extractDoubleFromAisTrack.apply(aisTrack);
             } else {
-                return 0.0; // Assume sog=0.0 message is not relevant for sog / should never happen
+                return Double.NaN;
             }
         };
     }
 
     private Predicate<AISMessage> computePredicate(AisFilterParser.FilterExpressionContext ctx) {
-        final String field = ctx.getChild(0).getText();
+        return visit(ctx);
+    }
 
-        return msg -> {
-            if (isFieldRelevantForMessage(field, msg))
-                return visit(ctx).test(msg);
-            else
-                return true;
+    private Predicate<AISMessage> createCompareToInt(ToIntFunction<AISMessage> lhs, AisFilterParser.CompareToContext compareToOperator, int rhs) {
+        if (compareToOperator.eq() != null)
+            return aisMessage -> lhs.applyAsInt(aisMessage) == rhs;
+        else if (compareToOperator.neq() != null)
+            return aisMessage -> lhs.applyAsInt(aisMessage) != rhs;
+        else if (compareToOperator.lt() != null)
+            return aisMessage -> lhs.applyAsInt(aisMessage) < rhs;
+        else if (compareToOperator.lte() != null)
+            return aisMessage -> lhs.applyAsInt(aisMessage) <= rhs;
+        else if (compareToOperator.gte() != null)
+            return aisMessage -> lhs.applyAsInt(aisMessage) >= rhs;
+        else if (compareToOperator.gt() != null)
+            return aisMessage -> lhs.applyAsInt(aisMessage) > rhs;
+        else
+            throw new IllegalStateException("Unknown comparison operator: " + compareToOperator.getText());
+    }
+
+    private Predicate<AISMessage> createCompareToDouble(ToDoubleFunction<AISMessage> lhs, AisFilterParser.CompareToContext compareToOperator, double rhs) {
+        if (compareToOperator.eq() == null && compareToOperator.neq() == null
+            && compareToOperator.lt() == null && compareToOperator.lte() == null
+            && compareToOperator.gte() == null && compareToOperator.gt() == null)
+            throw new IllegalStateException("Unknown comparison operator: " + compareToOperator.getText());
+
+        return aisMessage -> {
+            double value = lhs.applyAsDouble(aisMessage);
+            if (Double.isNaN(value))
+                return false;
+            if (compareToOperator.eq() != null)
+                return Math.abs(value - rhs) < 10e-6;
+            if (compareToOperator.neq() != null)
+                return value != rhs;
+            if (compareToOperator.lt() != null)
+                return value < rhs;
+            if (compareToOperator.lte() != null)
+                return value <= rhs;
+            if (compareToOperator.gte() != null)
+                return value >= rhs;
+            return value > rhs;
         };
-    }
-
-    private boolean isFieldRelevantForMessage(String field, AISMessage msg) {
-        if (field == null)
-            return true;
-        if ("sog".equalsIgnoreCase(field))
-            return msg instanceof DynamicDataReport || msg instanceof StaticDataReport;
-        if ("cog".equalsIgnoreCase(field))
-            return msg instanceof DynamicDataReport || msg instanceof StaticDataReport;
-        if ("lat".equalsIgnoreCase(field))
-            return msg instanceof DynamicDataReport || msg instanceof StaticDataReport;
-        if ("lng".equalsIgnoreCase(field))
-            return msg instanceof DynamicDataReport || msg instanceof StaticDataReport;
-        return true;
-    }
-
-    private Predicate<AISMessage> createCompareToInt(String fieldName, ToIntFunction<AISMessage> lhs, AisFilterParser.CompareToContext compareToOperator, int rhs) {
-        if (compareToOperator.eq() != null)
-            return aisMessage -> isFieldRelevantForMessage(fieldName, aisMessage) ? lhs.applyAsInt(aisMessage) == rhs : true;
-        else if (compareToOperator.neq() != null)
-            return aisMessage -> isFieldRelevantForMessage(fieldName, aisMessage) ? lhs.applyAsInt(aisMessage) != rhs : true;
-        else if (compareToOperator.lt() != null)
-            return aisMessage -> isFieldRelevantForMessage(fieldName, aisMessage) ? lhs.applyAsInt(aisMessage) < rhs : true;
-        else if (compareToOperator.lte() != null)
-            return aisMessage -> isFieldRelevantForMessage(fieldName, aisMessage) ? lhs.applyAsInt(aisMessage) <= rhs : true;
-        else if (compareToOperator.gte() != null)
-            return aisMessage -> isFieldRelevantForMessage(fieldName, aisMessage) ? lhs.applyAsInt(aisMessage) >= rhs : true;
-        else if (compareToOperator.gt() != null)
-            return aisMessage -> isFieldRelevantForMessage(fieldName, aisMessage) ? lhs.applyAsInt(aisMessage) > rhs : true;
-        else
-            throw new IllegalStateException("Unknown comparison operator: " + compareToOperator.getText());
-    }
-
-    private  Predicate<AISMessage> createCompareToDouble(String fieldName, ToDoubleFunction<AISMessage> lhs, AisFilterParser.CompareToContext compareToOperator, double rhs) {
-        if (compareToOperator.eq() != null)
-            return aisMessage -> isFieldRelevantForMessage(fieldName, aisMessage) ? Math.abs(lhs.applyAsDouble(aisMessage) - rhs) < 10e-6 : true;
-        else if (compareToOperator.neq() != null)
-            return aisMessage -> isFieldRelevantForMessage(fieldName, aisMessage) ?lhs.applyAsDouble(aisMessage) != rhs : true;
-        else if (compareToOperator.lt() != null)
-            return aisMessage -> isFieldRelevantForMessage(fieldName, aisMessage) ?lhs.applyAsDouble(aisMessage) < rhs : true;
-        else if (compareToOperator.lte() != null)
-            return aisMessage -> isFieldRelevantForMessage(fieldName, aisMessage) ?lhs.applyAsDouble(aisMessage) <= rhs : true;
-        else if (compareToOperator.gte() != null)
-            return aisMessage -> isFieldRelevantForMessage(fieldName, aisMessage) ?lhs.applyAsDouble(aisMessage) >= rhs : true;
-        else if (compareToOperator.gt() != null)
-            return aisMessage -> isFieldRelevantForMessage(fieldName, aisMessage) ?lhs.applyAsDouble(aisMessage) > rhs : true;
-        else
-            throw new IllegalStateException("Unknown comparison operator: " + compareToOperator.getText());
     }
 }

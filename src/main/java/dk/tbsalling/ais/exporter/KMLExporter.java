@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.io.Writer;
 import java.time.format.DateTimeFormatter;
 import java.util.Collection;
+import java.util.Locale;
 
 /**
  * KMLExporter provides functionality to export AIS track data to KML (Keyhole Markup Language) format
@@ -125,15 +126,15 @@ public class KMLExporter {
         }
         
         writer.write("      <b>Position:</b> " + 
-                String.format("%.6f", track.getLatitude()) + ", " + 
-                String.format("%.6f", track.getLongitude()) + "<br/>\n");
+                String.format(Locale.ROOT, "%.6f", track.getLatitude()) + ", " +
+                String.format(Locale.ROOT, "%.6f", track.getLongitude()) + "<br/>\n");
         
         if (track.getSpeedOverGround() != null) {
-            writer.write("      <b>Speed:</b> " + String.format("%.1f", track.getSpeedOverGround()) + " knots<br/>\n");
+            writer.write("      <b>Speed:</b> " + String.format(Locale.ROOT, "%.1f", track.getSpeedOverGround()) + " knots<br/>\n");
         }
         
         if (track.getCourseOverGround() != null) {
-            writer.write("      <b>Course:</b> " + String.format("%.1f", track.getCourseOverGround()) + "°<br/>\n");
+            writer.write("      <b>Course:</b> " + String.format(Locale.ROOT, "%.1f", track.getCourseOverGround()) + "°<br/>\n");
         }
         
         if (track.getTrueHeading() != null && track.getTrueHeading() != 511) {
@@ -170,7 +171,7 @@ public class KMLExporter {
         // Point coordinates (longitude, latitude, altitude)
         writer.write("    <Point>\n");
         writer.write("      <coordinates>");
-        writer.write(String.format("%.6f,%.6f,0", track.getLongitude(), track.getLatitude()));
+        writer.write(String.format(Locale.ROOT, "%.6f,%.6f,0", track.getLongitude(), track.getLatitude()));
         writer.write("</coordinates>\n");
         writer.write("    </Point>\n");
         

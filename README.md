@@ -188,6 +188,10 @@ FilterFactory.newExpressionFilter("lat > 55.0 and lat < 55.5 and lng > 10.0 and 
 etc.
 ```
 
+For position, speed, and course comparisons, unavailable readings do not match any
+comparison, including `!=`. Static messages use the latest tracked dynamic reading
+for the same MMSI; messages without a relevant reading do not match.
+
 ### Doublet filter
 In some systems it is normal to observe duplicate AIS messages in the message stream. This
 happens for instance in systems where several AIS receivers have overlapping geographical
@@ -252,6 +256,7 @@ The exported KML file includes detailed information for each vessel:
 - Last update timestamp
 
 Each vessel is represented as a KML Placemark with a Point geometry at its current position.
+Tracks without an available latitude or longitude are omitted.
 
 ### Export a single vessel
 
@@ -264,6 +269,18 @@ try (FileWriter writer = new FileWriter("vessel.kml")) {
 }
 ```
 
+## Upgrading to AISutils 2.0.0
+
+AISutils 2.0.0 requires Java 25 and AISmessages 6.0.0. The return types of
+`AISTrack.getLatitude()` and `getLongitude()` have changed from `Float` to
+`Double` to retain the precision of AISmessages 6.0.0. Recompile downstream
+applications and update any variables that hold these values.
+
+Unavailable coordinates, speed, and course are returned as `null`; unavailable
+heading and timestamp values can also be `null`. AISmessages 6.0.0 has additional
+binary-incompatible API and decoded-value changes, so applications using that
+library directly should review its upgrade notes as well.
+
 ## How to get, build and include AISutils in your project
 You do not need to compile AISutils yourself. It is available in [Maven Central](https://mvnrepository.com/artifact/dk.tbsalling/aisutils). So if you are using Maven, 
 all you need to do is add these lines to your pom.xml:
@@ -272,7 +289,7 @@ all you need to do is add these lines to your pom.xml:
 <dependency>
     <groupId>dk.tbsalling</groupId>
     <artifactId>aisutils</artifactId>
-    <version>1.1.5</version>
+    <version>2.0.0</version>
 </dependency>
 ```
 
@@ -285,13 +302,16 @@ $ cd aisutils/
 $ mvn install
 ```
 
+The test suite runs offline using the AIS samples already in `src/test/resources`;
+synthetic messages cover specific boundary and unavailable-value cases.
+
 Then add this to the pom.xml file of your own Java Maven project:
 
 ```
 <dependency>
     <groupId>dk.tbsalling</groupId>
     <artifactId>aisutils</artifactId>
-    <version>1.1.6-SNAPSHOT</version>
+    <version>2.0.0</version>
 </dependency>
 ```
 

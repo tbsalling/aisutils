@@ -116,11 +116,9 @@ public class ExpressionFilterTest {
                 tracker.update(msg);
                 AISTrack track = tracker.getAisTrack(msg.getSourceMmsi().getMmsi());
                 Float sog = track.getSpeedOverGround();
-                if (sog == null)
-                    sog = 0.0f;
-                return sog > 5.9;
+                return sog != null && sog > 5.9;
             } else
-                return true;
+                return false;
         });
     }
 
@@ -136,11 +134,9 @@ public class ExpressionFilterTest {
                 tracker.update(msg);
                 AISTrack track = tracker.getAisTrack(msg.getSourceMmsi().getMmsi());
                 Float sog = track.getSpeedOverGround();
-                if (sog == null)
-                    sog = 0.0f;
-                return sog > 5.9;
+                return sog != null && sog > 5.9;
             } else
-                return true;
+                return msg.getSourceMmsi().getMmsi() == 1;
         });
     }
 
@@ -156,11 +152,9 @@ public class ExpressionFilterTest {
                 tracker.update(msg);
                 AISTrack track = tracker.getAisTrack(msg.getSourceMmsi().getMmsi());
                 Float sog = track.getSpeedOverGround();
-                if (sog == null)
-                    sog = 0.0f;
-                return sog > 6.0;
+                return sog != null && sog >= 6.0;
             } else
-                return true;
+                return false;
         });
     }
 
@@ -176,11 +170,9 @@ public class ExpressionFilterTest {
                 tracker.update(msg);
                 AISTrack track = tracker.getAisTrack(msg.getSourceMmsi().getMmsi());
                 Float sog = track.getSpeedOverGround();
-                if (sog == null)
-                    sog = 0.0f;
-                return Math.abs(sog - 10.1f) < 1e-6;
+                return sog != null && Math.abs(sog - 10.1f) < 1e-6;
             } else
-                return true;
+                return false;
         });
     }
 
@@ -200,11 +192,9 @@ public class ExpressionFilterTest {
                 tracker.update(msg);
                 AISTrack track = tracker.getAisTrack(msg.getSourceMmsi().getMmsi());
                 Float cog = track.getCourseOverGround();
-                if (cog == null)
-                    cog = 0.0f;
-                return cog > 270.0;
+                return cog != null && cog > 270.0;
             } else
-                return true;
+                return false;
         });
     }
 
@@ -220,11 +210,9 @@ public class ExpressionFilterTest {
                 tracker.update(msg);
                 AISTrack track = tracker.getAisTrack(msg.getSourceMmsi().getMmsi());
                 Float cog = track.getCourseOverGround();
-                if (cog == null)
-                    cog = 0.0f;
-                return cog > 330 || cog < 30;
+                return cog != null && (cog > 330 || cog < 30);
             } else
-                return true;
+                return false;
         });
     }
 
@@ -243,12 +231,10 @@ public class ExpressionFilterTest {
             } else if (msg instanceof StaticDataReport) {
                 tracker.update(msg);
                 AISTrack track = tracker.getAisTrack(msg.getSourceMmsi().getMmsi());
-                Float lat = track.getLatitude();
-                if (lat == null)
-                    lat = 0.0f;
-                return lat > 55.0 && lat < 55.5;
+                Double lat = track.getLatitude();
+                return lat != null && lat > 55.0 && lat < 55.5;
             } else
-                return true;
+                return false;
         });
     }
 
@@ -263,12 +249,10 @@ public class ExpressionFilterTest {
             } else if (msg instanceof StaticDataReport) {
                 tracker.update(msg);
                 AISTrack track = tracker.getAisTrack(msg.getSourceMmsi().getMmsi());
-                Float lng = track.getLongitude();
-                if (lng == null)
-                    lng = 0.0f;
-                return lng > 10.0 && lng < 11.0;
+                Double lng = track.getLongitude();
+                return lng != null && lng > 10.0 && lng < 11.0;
             } else
-                return true;
+                return false;
         });
     }
 
@@ -286,15 +270,11 @@ public class ExpressionFilterTest {
             } else if (msg instanceof StaticDataReport) {
                 tracker.update(msg);
                 AISTrack track = tracker.getAisTrack(msg.getSourceMmsi().getMmsi());
-                Float lat = track.getLatitude();
-                Float lng = track.getLongitude();
-                if (lat == null)
-                    lat = 0.0f;
-                if (lng == null)
-                    lng = 0.0f;
-                return lat > 58.8 && lat < 59.0 && lng > 5.0 && lng < 6.0;
+                Double lat = track.getLatitude();
+                Double lng = track.getLongitude();
+                return lat != null && lng != null && lat > 58.8 && lat < 59.0 && lng > 5.0 && lng < 6.0;
             } else
-                return true;
+                return false;
         });
     }
 

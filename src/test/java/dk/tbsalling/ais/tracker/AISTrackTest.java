@@ -182,7 +182,7 @@ public class AISTrackTest {
 
     @Test
     public void testGetTrueHeading() {
-        assertEquals(Integer.valueOf(511), track.getTrueHeading());
+        assertNull(track.getTrueHeading());
     }
 
     @Test

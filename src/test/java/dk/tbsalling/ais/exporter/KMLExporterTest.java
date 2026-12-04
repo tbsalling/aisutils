@@ -15,6 +15,7 @@ import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -233,7 +234,7 @@ public class KMLExporterTest {
         assertNotNull(track.getLongitude());
         
         // KML uses longitude,latitude order
-        String expectedCoords = String.format("%.6f,%.6f", track.getLongitude(), track.getLatitude());
+        String expectedCoords = String.format(Locale.ROOT, "%.6f,%.6f", track.getLongitude(), track.getLatitude());
         assertTrue(kml.contains(expectedCoords));
     }
 
