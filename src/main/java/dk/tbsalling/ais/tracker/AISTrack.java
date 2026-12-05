@@ -310,19 +310,31 @@ public final class AISTrack {
     }
 
     public Integer getToBow()  {
-        return staticDataReport != null ? staticDataReport.getToBow() : aidToNavigationReport != null ? aidToNavigationReport.getToBow() : null;
+        if (staticDataReport != null)
+            return staticDataReport.getToBow();
+        // Written out, as a conditional expression mixing int and null would unbox the null
+        return aidToNavigationReport != null ? Integer.valueOf(aidToNavigationReport.getToBow()) : null;
     }
 
     public Integer getToStern()  {
-        return staticDataReport != null ? staticDataReport.getToStern() : aidToNavigationReport != null ? aidToNavigationReport.getToStern() : null;
+        if (staticDataReport != null)
+            return staticDataReport.getToStern();
+        // Written out, as a conditional expression mixing int and null would unbox the null
+        return aidToNavigationReport != null ? Integer.valueOf(aidToNavigationReport.getToStern()) : null;
     }
 
     public Integer getToStarboard()  {
-        return staticDataReport != null ? staticDataReport.getToStarboard() : aidToNavigationReport != null ? aidToNavigationReport.getToStarboard() : null;
+        if (staticDataReport != null)
+            return staticDataReport.getToStarboard();
+        // Written out, as a conditional expression mixing int and null would unbox the null
+        return aidToNavigationReport != null ? Integer.valueOf(aidToNavigationReport.getToStarboard()) : null;
     }
 
     public Integer getToPort()  {
-        return staticDataReport != null ? staticDataReport.getToPort() : aidToNavigationReport != null ? aidToNavigationReport.getToPort() : null;
+        if (staticDataReport != null)
+            return staticDataReport.getToPort();
+        // Written out, as a conditional expression mixing int and null would unbox the null
+        return aidToNavigationReport != null ? Integer.valueOf(aidToNavigationReport.getToPort()) : null;
     }
 
     /**

@@ -81,6 +81,32 @@ public class AISTrackerTest {
         assertTrue(found[0]);
     }
 
+    private static final String POSITION_1 = "!AIVDM,1,1,,B,33AkSB5000PhAltPoTK;@1GL0000,0*1B";
+    private static final String POSITION_2 = "!AIVDM,1,1,,A,13AkSB0000PhAmHPoTNeoQF@0H6>,0*4B";
+    private static final String POSITION_3 = "!AIVDM,1,1,,A,13AkSB0000PhAmHPoTNcp1Fp0D17,0*00";
+    private static final String[] STATIC_SAME_VESSEL = {
+            "!AIVDM,2,1,7,A,53AkSB02=:9TuaaR2210uDj0htELDptE8r22221J40=5562kN81TQA1DRBlj,0*1D",
+            "!AIVDM,2,2,7,A,0ES`8888880,2*65"
+    };
+
+    private static AISMessage decode(String... sentences) {
+        return dk.tbsalling.aismessages.AISMessageDecoder.decode(sentences).get(0);
+    }
+
+    @Test
+    public void dimensionsAreNullForTrackWithoutStaticData() {
+        AISTracker sut = new AISTracker();
+        sut.update(decode(POSITION_1), Instant.parse("2026-01-01T00:00:00Z"));
+        sut.shutdown();
+
+        AISTrack track = sut.getAisTrack(decode(POSITION_1).getSourceMmsi().getMmsi());
+        assertNull(track.getToBow());
+        assertNull(track.getToStern());
+        assertNull(track.getToPort());
+        assertNull(track.getToStarboard());
+        assertNotNull(track.toString());
+    }
+
     private static void processAISInputStream(InputStream inputStream, Consumer<AISMessage> doSomething) throws Exception {
         BufferedReader input = new BufferedReader(new InputStreamReader(inputStream));
 
