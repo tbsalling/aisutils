@@ -161,6 +161,14 @@ Predicate<AISMessage> filter = ...;
 AisTracker tracker = new AisTracker(filter);
 ```
 
+The tracker keeps the earlier dynamic reports of each track for 6 hours; read them with
+`AISTrack.getDynamicDataHistory()`. A second constructor argument changes that duration, and
+`Duration.ZERO` keeps no history:
+
+```
+AISTracker tracker = new AISTracker(filter, Duration.ofHours(1));
+```
+
 Filters can be chained by applying the 'and', 'or' and 'negate' features of the Java Predicate<> interface.
 
 ### Expression filter

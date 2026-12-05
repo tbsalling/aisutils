@@ -62,15 +62,31 @@ public class AISTracker implements TrackEventEmitter {
      * Construct an AISTracker which processes all received AISMessages.
      */
     public AISTracker() {
-        messageFilter = msg -> true;
-        shutdown = false;
+        this(msg -> true);
     }
 
     /*
      * Construct on AISTracker which processes only messages satisfying the messageFilter.
      */
     public AISTracker(Predicate<AISMessage> messageFilter) {
+        this(messageFilter, DEFAULT_DYNAMIC_DATA_HISTORY_MAX_AGE);
+    }
+
+    /**
+     * Construct an AISTracker which processes only messages satisfying the messageFilter, and which keeps
+     * the dynamic history of each track for the given duration.
+     *
+     * @param messageFilter only messages satisfying this filter update the tracker.
+     * @param dynamicDataHistoryMaxAge how long earlier dynamic reports of a track are kept in
+     *                                 {@link AISTrack#getDynamicDataHistory()}; zero keeps no history.
+     */
+    public AISTracker(Predicate<AISMessage> messageFilter, Duration dynamicDataHistoryMaxAge) {
+        requireNonNull(messageFilter);
+        requireNonNull(dynamicDataHistoryMaxAge);
+        if (dynamicDataHistoryMaxAge.isNegative())
+            throw new IllegalArgumentException("dynamicDataHistoryMaxAge must not be negative.");
         this.messageFilter = messageFilter;
+        this.dynamicDataHistoryMaxAge = dynamicDataHistoryMaxAge;
         shutdown = false;
     }
 
@@ -266,7 +282,7 @@ public class AISTracker implements TrackEventEmitter {
         if (msgTimestamp.isBefore(oldTrack.getTimeOfLastUpdate()))
             throw new IllegalArgumentException("Cannot update track with an older message: " + msgTimestamp + " is before previous update " + oldTrack.getTimeOfStaticUpdate());
 
-        AISTrack newTrack = new AISTrack(shipStaticDataReport, oldTrack.getDynamicDataReport(), msgTimestamp, oldTrack.getTimeOfDynamicUpdate());
+        AISTrack newTrack = new AISTrack(oldTrack, shipStaticDataReport, msgTimestamp);
         tracks.put(mmsi, newTrack);
         fireTrackUpdated(newTrack);
     }
@@ -277,7 +293,9 @@ public class AISTracker implements TrackEventEmitter {
         if (msgTimestamp.isBefore(oldTrack.getTimeOfLastUpdate()))
             throw new IllegalArgumentException("Cannot update track with an older message: " + msgTimestamp + " is before previous update " + oldTrack.getTimeOfDynamicUpdate());
 
-        AISTrack newTrack = new AISTrack(oldTrack.getStaticDataReport(), basicShipDynamicDataReport, oldTrack.getTimeOfStaticUpdate(), msgTimestamp);
+        AISTrack newTrack = new AISTrack(oldTrack, basicShipDynamicDataReport, msgTimestamp);
+        if (dynamicDataHistoryMaxAge.isZero())
+            newTrack = new AISTrack(newTrack, instant -> true);
         tracks.put(mmsi, newTrack);
         fireTrackUpdated(newTrack);
         fireTrackDynamicsUpdated(newTrack);
@@ -344,8 +362,8 @@ public class AISTracker implements TrackEventEmitter {
         try {
             Map<Long, AISTrack> prunedTracks = Maps.newTreeMap();
             tracks.forEach((mmsi, track) -> {
-                if (TRACK_NEEDS_PRUNING.test(track)) {
-                    prunedTracks.put(track.getMmsi(), new AISTrack(track, INSTANT_IMPLIES_PRUNING));
+                if (trackNeedsPruning(track)) {
+                    prunedTracks.put(track.getMmsi(), new AISTrack(track, this::instantImpliesPruning));
                 }
             });
             prunedTracks.forEach((mmsi, track) -> tracks.put(mmsi, prunedTracks.get(mmsi)));
@@ -367,14 +385,21 @@ public class AISTracker implements TrackEventEmitter {
     @GuardedBy("lock")
     private Instant timeOfLastPruning = EPOCH;
 
+    /** Default max duration to keep dynamic history of each track */
+    private final static Duration DEFAULT_DYNAMIC_DATA_HISTORY_MAX_AGE = Duration.ofHours(6);
+
     /** Max duration to keep dynamic history of each track */
-    private final static Duration DYNAMIC_DATA_HISTORY_MAX_AGE = Duration.ofHours(6);
+    private final Duration dynamicDataHistoryMaxAge;
 
-    /** Predicate for instants which imply that pruning is required */
-    private final Predicate<Instant> INSTANT_IMPLIES_PRUNING  = instant -> instant.isBefore(wallclock.minus(DYNAMIC_DATA_HISTORY_MAX_AGE));
+    /** Is this instant so old, that a history entry from it is to be pruned? */
+    private boolean instantImpliesPruning(Instant instant) {
+        return instant.isBefore(wallclock.minus(dynamicDataHistoryMaxAge));
+    }
 
-    /** Predicate for tracks which need pruning of their dynamic history */
-    private final Predicate<AISTrack> TRACK_NEEDS_PRUNING = aisTrack -> !aisTrack.getDynamicDataHistory().isEmpty() && INSTANT_IMPLIES_PRUNING.test(aisTrack.getDynamicDataHistory().firstKey());
+    /** Does this track have dynamic history which needs pruning? */
+    private boolean trackNeedsPruning(AISTrack aisTrack) {
+        return !aisTrack.getDynamicDataHistory().isEmpty() && instantImpliesPruning(aisTrack.getDynamicDataHistory().firstKey());
+    }
 
     //
     // Fields and methods related to track stale check

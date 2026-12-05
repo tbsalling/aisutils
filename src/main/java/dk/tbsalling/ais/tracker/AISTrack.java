@@ -8,9 +8,8 @@ import dk.tbsalling.aismessages.ais.messages.types.TransponderClass;
 
 import javax.annotation.concurrent.Immutable;
 import java.time.Instant;
-import java.util.Comparator;
+import java.util.TreeMap;
 import java.util.function.Predicate;
-import java.util.stream.Collectors;
 
 import static java.util.Objects.requireNonNull;
 
@@ -89,7 +88,7 @@ public final class AISTrack {
     AISTrack(AISTrack oldTrack, StaticDataReport staticDataReport, Instant timeOfStaticUpdate) {
         requireNonNull(staticDataReport);
         requireNonNull(timeOfStaticUpdate);
-        validateArgs(staticDataReport, null,null, timeOfStaticUpdate, null, null);
+        validateArgs(staticDataReport, oldTrack.getDynamicDataReport(), null, timeOfStaticUpdate, null, null);
 
         this.staticDataReport = staticDataReport;
         this.dynamicDataReport = oldTrack.getDynamicDataReport();
@@ -97,9 +96,9 @@ public final class AISTrack {
         this.timeOfStaticUpdate = timeOfStaticUpdate;
         this.timeOfDynamicUpdate = oldTrack.getTimeOfDynamicUpdate();
         this.timeOfAtonUpdate = oldTrack.getTimeOfAtonUpdate();
-        validateState();
+        this.dynamicDataHistory = oldTrack.dynamicDataHistory;
 
-        dynamicDataHistory = oldTrack.dynamicDataHistory;
+        validateState();
     }
 
     /**
@@ -108,7 +107,7 @@ public final class AISTrack {
     AISTrack(AISTrack oldTrack, DynamicDataReport dynamicDataReport, Instant timeOfDynamicUpdate) {
         requireNonNull(dynamicDataReport);
         requireNonNull(timeOfDynamicUpdate);
-        validateArgs(null, dynamicDataReport, null, null, timeOfDynamicUpdate, null);
+        validateArgs(oldTrack.getStaticDataReport(), dynamicDataReport, null, null, timeOfDynamicUpdate, null);
 
         this.staticDataReport = oldTrack.getStaticDataReport();
         this.dynamicDataReport = dynamicDataReport;
@@ -142,31 +141,41 @@ public final class AISTrack {
         ImmutableSortedMap<Instant, DynamicDataReport> dynamicHistory = null;
 
         if (oldTrack.timeOfDynamicUpdate != null && oldTrack.dynamicDataReport != null) {
-            dynamicHistory = new ImmutableSortedMap.Builder<Instant, DynamicDataReport>(Comparator.<Instant>naturalOrder())
-                .putAll(oldTrack.dynamicDataHistory == null ? Maps.newTreeMap() : oldTrack.dynamicDataHistory)
-                .put(oldTrack.timeOfDynamicUpdate, oldTrack.dynamicDataReport)
-                .build();
+            // Two reports can carry the same timestamp; the later one then replaces the earlier in the history.
+            TreeMap<Instant, DynamicDataReport> entries = oldTrack.dynamicDataHistory == null ? new TreeMap<>() : new TreeMap<>(oldTrack.dynamicDataHistory);
+            entries.put(oldTrack.timeOfDynamicUpdate, oldTrack.dynamicDataReport);
+            dynamicHistory = ImmutableSortedMap.copyOfSorted(entries);
+        } else {
+            dynamicHistory = oldTrack.dynamicDataHistory;
         }
 
         return dynamicHistory;
     }
 
-    /** Copy constructor with support for pruning */
-    AISTrack(AISTrack originalTrack, Predicate<Instant> keepInstantPredicate) {
+    /**
+     * Copy constructor which prunes the dynamic history.
+     *
+     * @param originalTrack the track to copy.
+     * @param pruneInstantPredicate history entries whose timestamp satisfies this predicate are dropped.
+     */
+    AISTrack(AISTrack originalTrack, Predicate<Instant> pruneInstantPredicate) {
         this.staticDataReport = originalTrack.staticDataReport;
         this.dynamicDataReport = originalTrack.dynamicDataReport;
         this.aidToNavigationReport = originalTrack.aidToNavigationReport;
 
-        dynamicDataHistory = new ImmutableSortedMap.Builder<Instant, DynamicDataReport>(Comparator.<Instant>naturalOrder())
-            .putAll(
-                originalTrack.dynamicDataHistory.entrySet().stream()
-                .filter(entry -> keepInstantPredicate.test(entry.getKey()))
-                .collect(Collectors.toMap(e -> e.getKey(), e -> e.getValue()))
-            )
-            .build();
+        if (originalTrack.dynamicDataHistory == null) {
+            this.dynamicDataHistory = null;
+        } else {
+            TreeMap<Instant, DynamicDataReport> kept = new TreeMap<>();
+            originalTrack.dynamicDataHistory.forEach((instant, report) -> {
+                if (!pruneInstantPredicate.test(instant))
+                    kept.put(instant, report);
+            });
+            this.dynamicDataHistory = ImmutableSortedMap.copyOfSorted(kept);
+        }
 
         this.timeOfStaticUpdate = originalTrack.timeOfStaticUpdate;
-        this.timeOfDynamicUpdate = dynamicDataHistory.lastKey();
+        this.timeOfDynamicUpdate = originalTrack.timeOfDynamicUpdate;
         this.timeOfAtonUpdate = originalTrack.timeOfAtonUpdate;
     }
 

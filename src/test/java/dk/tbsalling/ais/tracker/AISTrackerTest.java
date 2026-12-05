@@ -94,6 +94,89 @@ public class AISTrackerTest {
     }
 
     @Test
+    public void dynamicHistoryGrowsAsTrackerIsUpdated() {
+        AISTracker sut = new AISTracker();
+        Instant t = Instant.parse("2026-01-01T00:00:00Z");
+
+        sut.update(decode(POSITION_1), t);
+        sut.update(decode(POSITION_2), t.plusSeconds(10));
+        sut.update(decode(POSITION_3), t.plusSeconds(20));
+        sut.shutdown();
+
+        AISTrack track = sut.getAisTrack(decode(POSITION_1).getSourceMmsi().getMmsi());
+        assertEquals(2, track.getDynamicDataHistory().size());
+        assertEquals(t, track.getDynamicDataHistory().firstKey());
+        assertEquals(t.plusSeconds(10), track.getDynamicDataHistory().lastKey());
+        assertEquals(t.plusSeconds(20), track.getTimeOfDynamicUpdate());
+    }
+
+    @Test
+    public void dynamicHistorySurvivesStaticUpdate() {
+        AISTracker sut = new AISTracker();
+        Instant t = Instant.parse("2026-01-01T00:00:00Z");
+
+        sut.update(decode(POSITION_1), t);
+        sut.update(decode(POSITION_2), t.plusSeconds(10));
+        sut.update(decode(STATIC_SAME_VESSEL), t.plusSeconds(20));
+        sut.shutdown();
+
+        AISTrack track = sut.getAisTrack(decode(POSITION_1).getSourceMmsi().getMmsi());
+        assertNotNull(track.getShipName());
+        assertEquals(1, track.getDynamicDataHistory().size());
+        assertEquals(t.plusSeconds(10), track.getTimeOfDynamicUpdate());
+    }
+
+    @Test
+    public void reportsWithEqualTimestampsDoNotBreakHistory() {
+        AISTracker sut = new AISTracker();
+        Instant t = Instant.parse("2026-01-01T00:00:00Z");
+
+        sut.update(decode(POSITION_1), t);
+        sut.update(decode(POSITION_2), t);
+        sut.update(decode(POSITION_3), t);
+        sut.shutdown();
+
+        AISTrack track = sut.getAisTrack(decode(POSITION_1).getSourceMmsi().getMmsi());
+        assertEquals(1, track.getDynamicDataHistory().size());
+    }
+
+    @Test
+    public void noHistoryIsKeptWhenMaxAgeIsZero() {
+        AISTracker sut = new AISTracker(msg -> true, java.time.Duration.ZERO);
+        Instant t = Instant.parse("2026-01-01T00:00:00Z");
+
+        sut.update(decode(POSITION_1), t);
+        sut.update(decode(POSITION_2), t.plusSeconds(10));
+        sut.update(decode(POSITION_3), t.plusSeconds(20));
+        sut.shutdown();
+
+        AISTrack track = sut.getAisTrack(decode(POSITION_1).getSourceMmsi().getMmsi());
+        assertTrue(track.getDynamicDataHistory().isEmpty());
+        assertEquals(t.plusSeconds(20), track.getTimeOfDynamicUpdate());
+    }
+
+    @Test
+    public void pruningDropsOnlyOldHistoryAndKeepsTimeOfDynamicUpdate() {
+        AISTracker sut = new AISTracker(msg -> true, java.time.Duration.ofMinutes(10));
+        sut.setTaskExecutor(new CurrentThreadExecutor());
+        Instant t = Instant.parse("2026-01-01T00:00:00Z");
+
+        sut.update(decode(POSITION_1), t);
+        sut.update(decode(POSITION_2), t.plusSeconds(60));
+        // 11 minutes after the first report: the first history entry is now too old, the second is not
+        sut.update(decode(POSITION_3), t.plusSeconds(11 * 60));
+        // The next update triggers the pruning job
+        sut.update(decode(POSITION_1), t.plusSeconds(11 * 60 + 1));
+        sut.update(decode(POSITION_2), t.plusSeconds(11 * 60 + 2));
+        sut.shutdown();
+
+        AISTrack track = sut.getAisTrack(decode(POSITION_1).getSourceMmsi().getMmsi());
+        assertFalse(track.getDynamicDataHistory().containsKey(t));
+        assertTrue(track.getDynamicDataHistory().containsKey(t.plusSeconds(60)));
+        assertEquals(t.plusSeconds(11 * 60 + 2), track.getTimeOfDynamicUpdate());
+    }
+
+    @Test
     public void dimensionsAreNullForTrackWithoutStaticData() {
         AISTracker sut = new AISTracker();
         sut.update(decode(POSITION_1), Instant.parse("2026-01-01T00:00:00Z"));
