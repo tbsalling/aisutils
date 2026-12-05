@@ -1,6 +1,6 @@
 # Release Notes
 
-## [2.1.0] – unreleased
+## [2.1.0] – 2026-12-05
 
 ### New Features
 - **Track filter**: `FilterFactory.newTrackFilter(expression)` returns a `Predicate<AISTrack>`, which tells whether a vessel, as the tracker knows it, satisfies a filter expression. It speaks the same language as the expression filter for messages (without `msgid`), reads everything from the track and keeps no state.
@@ -14,6 +14,10 @@
 - **Mixed `and` / `or` without parentheses**: `a or b and c` now means `a or (b and c)`. Before, a chain mixing the two was evaluated in a way which depended on the order they were written in. Expressions using only `and` or only `or` are unchanged.
 - **Expression filter and unknown vessels**: testing a message whose vessel the internal tracker cannot follow no longer throws; the message is judged by what it carries.
 - **Error texts**: an unknown word in an expression is now reported as one word, where it starts, rather than letter by letter.
+
+### Improvements
+- **No ANTLR warning**: the filter parser is generated with ANTLR 4.13.2, the same version as the runtime. Creating a filter no longer prints "ANTLR Tool version 4.12.0 used for code generation does not match the current runtime version 4.13.2" on stderr.
+- **Quiet tests**: passing tests no longer print to the console.
 
 ---
 
