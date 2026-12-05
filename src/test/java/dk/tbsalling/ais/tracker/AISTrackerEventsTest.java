@@ -14,7 +14,6 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
@@ -76,21 +75,16 @@ public class AISTrackerEventsTest {
         });
 
         final Instant wallclockStart = Instant.parse("2015-02-02T00:00:00.000Z");
-        System.err.println("START wallclock: " + wallclockStart);
 
         final Instant[] wallclock = {wallclockStart};
         processAISInputStream(inputStream, msg -> {
             try {
                 aisTracker.update(msg, wallclock[0]);
                 wallclock[0] = wallclock[0].plusSeconds(5);
-            } catch (IllegalArgumentException e) {
-                System.err.println(msg.getSourceMmsi() + ": " + e.getMessage());
+            } catch (IllegalArgumentException ignored) {
             }
         });
         aisTracker.shutdown();
-        Instant wallclockEnd = aisTracker.getWallclock();
-
-        System.err.println("END wallclock: " + wallclockEnd + " - ran data for " + ChronoUnit.MINUTES.between(wallclockStart, wallclockEnd) + " minutes.");
 
         assertTrue(aisTracker.isShutdown());
         assertEquals(1001, numWallclockEvents.get());
@@ -117,8 +111,7 @@ public class AISTrackerEventsTest {
             try {
                 nmeaMessageHandler.accept(new NMEAMessage(line));
                 numLines++;
-            } catch(InvalidMessage e) {
-                System.out.println(e.getMessage());
+            } catch(InvalidMessage ignored) {
             }
         }
 

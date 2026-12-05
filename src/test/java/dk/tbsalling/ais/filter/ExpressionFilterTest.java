@@ -327,7 +327,6 @@ public class ExpressionFilterTest {
             try {
                 boolean testValue = expressionFilter.test(msg);
                 boolean verificationValue = verification.test(msg);
-                System.out.println("Test value: " + testValue + " expected: " + verificationValue + " " + msg);
                 if (verificationValue) {
                     assertTrue(testValue);
                     weSawTrueResults[0] = true;
@@ -335,8 +334,7 @@ public class ExpressionFilterTest {
                     assertFalse(testValue);
                     weSawFalseResults[0] = true;
                 }
-            } catch (IllegalArgumentException e) {
-                System.err.println(msg.getSourceMmsi() + ": " + e.getMessage());
+            } catch (IllegalArgumentException ignored) {
             }
         });
 
@@ -358,8 +356,7 @@ public class ExpressionFilterTest {
         while((line = input.readLine()) != null) {
             try {
                 nmeaMessageHandler.accept(new NMEAMessage(line));
-            } catch(InvalidMessage e) {
-                System.out.println(e.getMessage());
+            } catch(InvalidMessage ignored) {
             }
         }
     }
