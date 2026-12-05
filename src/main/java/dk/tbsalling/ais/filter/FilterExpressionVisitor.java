@@ -8,6 +8,7 @@ import dk.tbsalling.aismessages.ais.messages.DynamicDataReport;
 import dk.tbsalling.aismessages.ais.messages.StaticDataReport;
 import org.antlr.v4.runtime.tree.TerminalNode;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
@@ -23,7 +24,8 @@ import java.util.function.ToIntFunction;
  */
 class FilterExpressionVisitor extends AisFilterBaseVisitor<Predicate<AISMessage>> {
 
-    private final AISTracker tracker = new AISTracker();
+    /** Only the latest reading of each vessel is needed, so no dynamic history is kept. */
+    private final AISTracker tracker = new AISTracker(msg -> true, Duration.ZERO);
 
     @Override
     public Predicate<AISMessage> visitAndOr(AisFilterParser.AndOrContext ctx) {
@@ -118,7 +120,7 @@ class FilterExpressionVisitor extends AisFilterBaseVisitor<Predicate<AISMessage>
 
         AisFilterParser.CompareToContext compareToOperator = ctx.compareTo();
 
-        double rhs = Double.valueOf(ctx.FLOAT().getText());
+        double rhs = Double.valueOf((ctx.FLOAT() != null ? ctx.FLOAT() : ctx.INT()).getText());
 
         return createCompareToDouble(lhs, compareToOperator, rhs);
     }

@@ -18,6 +18,7 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class ExpressionFilterTest {
@@ -276,6 +277,39 @@ public class ExpressionFilterTest {
             } else
                 return false;
         });
+    }
+
+    //
+    // Test malformed expressions
+    //
+
+    @Test
+    public void garbageIsRejectedWithPositionAndReason() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> FilterFactory.newExpressionFilter("speed > 5"));
+        assertTrue(e.getMessage().contains("speed > 5"), e.getMessage());
+        assertTrue(e.getMessage().contains("position 0"), e.getMessage());
+    }
+
+    @Test
+    public void trailingTextIsRejected() {
+        assertThrows(IllegalArgumentException.class, () -> FilterFactory.newExpressionFilter("msgid=3 msgid=5"));
+    }
+
+    @Test
+    public void incompleteExpressionIsRejected() {
+        assertThrows(IllegalArgumentException.class, () -> FilterFactory.newExpressionFilter("sog >"));
+    }
+
+    @Test
+    public void emptyExpressionIsRejected() {
+        assertThrows(IllegalArgumentException.class, () -> FilterFactory.newExpressionFilter(""));
+        assertThrows(IllegalArgumentException.class, () -> FilterFactory.newExpressionFilter("   "));
+        assertThrows(IllegalArgumentException.class, () -> FilterFactory.newExpressionFilter(null));
+    }
+
+    @Test
+    public void latitudeAcceptsIntegerLiteral() throws Exception {
+        verifyExpressionFilter("lat > 58", msg -> msg instanceof DynamicDataReport ddr && ddr.getLatitude() > 58.0);
     }
 
     //

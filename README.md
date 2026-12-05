@@ -196,6 +196,9 @@ FilterFactory.newExpressionFilter("lat > 55.0 and lat < 55.5 and lng > 10.0 and 
 etc.
 ```
 
+A malformed or empty expression makes `newExpressionFilter` throw an `IllegalArgumentException`
+whose message tells the position and the reason.
+
 For position, speed, and course comparisons, unavailable readings do not match any
 comparison, including `!=`. Static messages use the latest tracked dynamic reading
 for the same MMSI; messages without a relevant reading do not match.

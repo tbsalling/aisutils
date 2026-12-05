@@ -17,10 +17,14 @@
 package dk.tbsalling.ais.filter;
 
 import dk.tbsalling.aismessages.ais.messages.AISMessage;
+import org.antlr.v4.runtime.BaseErrorListener;
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
-import org.antlr.v4.runtime.tree.ParseTree;
+import org.antlr.v4.runtime.RecognitionException;
+import org.antlr.v4.runtime.Recognizer;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Predicate;
 
 /**
@@ -73,27 +77,41 @@ class ExpressionFilter implements Predicate<AISMessage> {
         filter = null;
     }
 
+    /**
+     * @param filterExpression the free-text filter expression.
+     * @throws IllegalArgumentException if the expression is empty or not valid; the message tells where and why.
+     */
     ExpressionFilter(String filterExpression) {
-        // Create the lexer
+        if (filterExpression == null || filterExpression.isBlank())
+            throw new IllegalArgumentException("Filter expression is empty.");
+
+        List<String> syntaxErrors = new ArrayList<>();
+        BaseErrorListener errorCollector = new BaseErrorListener() {
+            @Override
+            public void syntaxError(Recognizer<?, ?> recognizer, Object offendingSymbol, int line, int charPositionInLine, String msg, RecognitionException e) {
+                syntaxErrors.add("position " + charPositionInLine + ": " + msg);
+            }
+        };
+
+        // Collect syntax errors rather than have ANTLR print them on stderr
         AisFilterLexer lexer = new AisFilterLexer(CharStreams.fromString(filterExpression));
+        lexer.removeErrorListeners();
+        lexer.addErrorListener(errorCollector);
 
-        // Get a list of matched tokens
-        CommonTokenStream tokens = new CommonTokenStream(lexer);
+        AisFilterParser parser = new AisFilterParser(new CommonTokenStream(lexer));
+        parser.removeErrorListeners();
+        parser.addErrorListener(errorCollector);
 
-        // Pass the tokens to the parser
-        AisFilterParser parser = new AisFilterParser(tokens);
+        // Parse the whole input: the 'filter' rule ends with EOF, so trailing text is an error
+        AisFilterParser.FilterContext parseTree = parser.filter();
 
-        // Specify the entry point
-        // FilterExpressionContext filterExpressionContext = parser.filterExpression();
+        if (!syntaxErrors.isEmpty())
+            throw new IllegalArgumentException("Invalid filter expression \"" + filterExpression + "\": " + String.join("; ", syntaxErrors));
 
-        // begin parsing at filterExpression rule
-        ParseTree parseTree = parser.filterExpression();
-
-        filter = new FilterExpressionVisitor().visit(parseTree);
+        filter = new FilterExpressionVisitor().visit(parseTree.filterExpression());
 
         if (filter == null)
-            throw new IllegalStateException("filter == null");
-
+            throw new IllegalArgumentException("Invalid filter expression \"" + filterExpression + "\".");
     }
 
     /**

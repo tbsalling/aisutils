@@ -8,7 +8,7 @@ filterExpression:                     #root
     | MSGID (in|notin) intList        #msgidInList
     | MMSI (in|notin) intList         #mmsiInList
     | (SOG|COG) compareTo (INT|FLOAT) #sogCog
-    | (LAT|LNG) compareTo FLOAT       #latLng
+    | (LAT|LNG) compareTo (INT|FLOAT) #latLng
     |  left=filterExpression (op=(AND|OR) right=filterExpression)+ # andOr
     ;
 
