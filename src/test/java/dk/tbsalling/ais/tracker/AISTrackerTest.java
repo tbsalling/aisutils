@@ -30,8 +30,7 @@ public class AISTrackerTest {
             try {
                 tracker.update(msg, wallclock);
                 wallclock = wallclock.plusSeconds(1);
-            } catch (IllegalArgumentException e) {
-                System.err.println(msg.getSourceMmsi() + ": " + e.getMessage());
+            } catch (IllegalArgumentException ignored) {
             }
         });
         tracker.shutdown();
@@ -243,8 +242,7 @@ public class AISTrackerTest {
         while((line = input.readLine()) != null) {
             try {
                 nmeaMessageHandler.accept(new NMEAMessage(line));
-            } catch(InvalidMessage e) {
-                System.out.println(e.getMessage());
+            } catch(InvalidMessage ignored) {
             }
         }
     }
