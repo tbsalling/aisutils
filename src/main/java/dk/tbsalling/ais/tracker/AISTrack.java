@@ -10,6 +10,7 @@ import javax.annotation.concurrent.Immutable;
 import java.time.Instant;
 import java.util.TreeMap;
 import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
 
 import static java.util.Objects.requireNonNull;
 
@@ -32,6 +33,7 @@ public final class AISTrack {
         this.timeOfDynamicUpdate = null;
         this.timeOfAtonUpdate = null;
         this.dynamicDataHistory = null;
+        this.staticDataFallback = null;
 
         validateState();
     }
@@ -48,6 +50,7 @@ public final class AISTrack {
         this.timeOfDynamicUpdate = timeOfDynamicUpdate;
         this.timeOfAtonUpdate = null;
         this.dynamicDataHistory = null;
+        this.staticDataFallback = null;
 
         validateState();
     }
@@ -64,6 +67,7 @@ public final class AISTrack {
         this.timeOfDynamicUpdate = null;
         this.timeOfAtonUpdate = timeOfAtonUpdate;
         this.dynamicDataHistory = null;
+        this.staticDataFallback = null;
 
         validateState();
     }
@@ -78,6 +82,7 @@ public final class AISTrack {
         this.timeOfDynamicUpdate = timeOfDynamicUpdate;
         this.timeOfAtonUpdate = null;
         this.dynamicDataHistory = null;
+        this.staticDataFallback = null;
 
         validateState();
     }
@@ -97,6 +102,7 @@ public final class AISTrack {
         this.timeOfDynamicUpdate = oldTrack.getTimeOfDynamicUpdate();
         this.timeOfAtonUpdate = oldTrack.getTimeOfAtonUpdate();
         this.dynamicDataHistory = oldTrack.dynamicDataHistory;
+        this.staticDataFallback = complementaryStaticData(oldTrack, staticDataReport);
 
         validateState();
     }
@@ -116,6 +122,7 @@ public final class AISTrack {
         this.timeOfDynamicUpdate = timeOfDynamicUpdate;
         this.timeOfAtonUpdate = oldTrack.getTimeOfAtonUpdate();
         this.dynamicDataHistory = copyDynamicHistory(oldTrack);
+        this.staticDataFallback = oldTrack.staticDataFallback;
 
         validateState();
     }
@@ -133,8 +140,24 @@ public final class AISTrack {
         this.timeOfDynamicUpdate = timeOfDynamicUpdate;
         this.timeOfAtonUpdate = oldTrack.getTimeOfAtonUpdate();
         this.dynamicDataHistory = copyDynamicHistory(oldTrack);
+        this.staticDataFallback = complementaryStaticData(oldTrack, staticDataReport);
 
         validateState();
+    }
+
+    /**
+     * Message 24 is sent in two parts: Part A carries the name, Part B the call sign, ship type and dimensions.
+     * When the new static report is one part, find the most recent report of the other part, so that the track
+     * can answer for both.
+     *
+     * @return the report to fall back on for fields the new report does not carry, or null if there is none.
+     */
+    private static StaticDataReport complementaryStaticData(AISTrack oldTrack, StaticDataReport newReport) {
+        if (!(newReport instanceof ClassBCSStaticDataReport newPart))
+            return null;
+        if (oldTrack.staticDataReport instanceof ClassBCSStaticDataReport oldPart)
+            return oldPart.getPart() != newPart.getPart() ? oldPart : oldTrack.staticDataFallback;
+        return null;
     }
 
     private ImmutableSortedMap<Instant, DynamicDataReport> copyDynamicHistory(AISTrack oldTrack) {
@@ -162,6 +185,7 @@ public final class AISTrack {
         this.staticDataReport = originalTrack.staticDataReport;
         this.dynamicDataReport = originalTrack.dynamicDataReport;
         this.aidToNavigationReport = originalTrack.aidToNavigationReport;
+        this.staticDataFallback = originalTrack.staticDataFallback;
 
         if (originalTrack.dynamicDataHistory == null) {
             this.dynamicDataHistory = null;
@@ -307,43 +331,51 @@ public final class AISTrack {
     }
 
     public String getCallsign() {
-        return staticDataReport != null ? staticDataReport.getCallsign() : null;
+        String callsign = staticDataReport != null ? staticDataReport.getCallsign() : null;
+        return callsign == null && staticDataFallback != null ? staticDataFallback.getCallsign() : callsign;
     }
 
     public String getShipName() {
-        return staticDataReport != null ? staticDataReport.getShipName() : null;
+        String shipName = staticDataReport != null ? staticDataReport.getShipName() : null;
+        return shipName == null && staticDataFallback != null ? staticDataFallback.getShipName() : shipName;
     }
 
     public ShipType getShipType()  {
-        return staticDataReport != null ? staticDataReport.getShipType() : null;
+        ShipType shipType = staticDataReport != null ? staticDataReport.getShipType() : null;
+        return shipType == null && staticDataFallback != null ? staticDataFallback.getShipType() : shipType;
     }
 
     public Integer getToBow()  {
         if (staticDataReport != null)
-            return staticDataReport.getToBow();
+            return dimension(staticDataReport.getToBow(), StaticDataReport::getToBow);
         // Written out, as a conditional expression mixing int and null would unbox the null
         return aidToNavigationReport != null ? Integer.valueOf(aidToNavigationReport.getToBow()) : null;
     }
 
     public Integer getToStern()  {
         if (staticDataReport != null)
-            return staticDataReport.getToStern();
+            return dimension(staticDataReport.getToStern(), StaticDataReport::getToStern);
         // Written out, as a conditional expression mixing int and null would unbox the null
         return aidToNavigationReport != null ? Integer.valueOf(aidToNavigationReport.getToStern()) : null;
     }
 
     public Integer getToStarboard()  {
         if (staticDataReport != null)
-            return staticDataReport.getToStarboard();
+            return dimension(staticDataReport.getToStarboard(), StaticDataReport::getToStarboard);
         // Written out, as a conditional expression mixing int and null would unbox the null
         return aidToNavigationReport != null ? Integer.valueOf(aidToNavigationReport.getToStarboard()) : null;
     }
 
     public Integer getToPort()  {
         if (staticDataReport != null)
-            return staticDataReport.getToPort();
+            return dimension(staticDataReport.getToPort(), StaticDataReport::getToPort);
         // Written out, as a conditional expression mixing int and null would unbox the null
         return aidToNavigationReport != null ? Integer.valueOf(aidToNavigationReport.getToPort()) : null;
+    }
+
+    /** A dimension of 0 means "not available"; the other part of a Message 24 pair may then know it. */
+    private int dimension(int value, ToIntFunction<StaticDataReport> getter) {
+        return value == 0 && staticDataFallback != null ? getter.applyAsInt(staticDataFallback) : value;
     }
 
     /**
@@ -417,6 +449,10 @@ public final class AISTrack {
     private final StaticDataReport staticDataReport;
     private final DynamicDataReport dynamicDataReport;
     private final AidToNavigationReport aidToNavigationReport;
+
+    /* The other part of a Message 24 pair, when staticDataReport is one part; otherwise null. */
+    private final StaticDataReport staticDataFallback;
+
     private final Instant timeOfStaticUpdate;
     private final Instant timeOfDynamicUpdate;
     private final Instant timeOfAtonUpdate;

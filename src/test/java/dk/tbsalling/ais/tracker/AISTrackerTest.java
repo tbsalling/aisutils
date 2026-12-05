@@ -88,6 +88,8 @@ public class AISTrackerTest {
             "!AIVDM,2,1,7,A,53AkSB02=:9TuaaR2210uDj0htELDptE8r22221J40=5562kN81TQA1DRBlj,0*1D",
             "!AIVDM,2,2,7,A,0ES`8888880,2*65"
     };
+    private static final String MESSAGE_24_PART_A = "!AIVDM,1,1,,A,H42O55i18tMET00000000000000,2*6D";
+    private static final String MESSAGE_24_PART_B = "!AIVDM,1,1,,A,H42O55lti4hhhilD3nink000?050,0*40";
 
     private static AISMessage decode(String... sentences) {
         return dk.tbsalling.aismessages.AISMessageDecoder.decode(sentences).get(0);
@@ -188,6 +190,43 @@ public class AISTrackerTest {
         assertNull(track.getToPort());
         assertNull(track.getToStarboard());
         assertNotNull(track.toString());
+    }
+
+    @Test
+    public void message24PartAThenPartBGivesNameAndCallsignTogether() {
+        AISTracker sut = new AISTracker();
+        Instant t = Instant.parse("2026-01-01T00:00:00Z");
+
+        sut.update(decode(MESSAGE_24_PART_A), t);
+        sut.update(decode(MESSAGE_24_PART_B), t.plusSeconds(1));
+        sut.shutdown();
+
+        AISTrack track = sut.getAisTrack(271041815);
+        assertEquals("PROGUY", track.getShipName());
+        assertEquals("TC6163", track.getCallsign());
+        assertNotNull(track.getShipType());
+    }
+
+    @Test
+    public void message24PartBThenPartAGivesNameAndCallsignTogether() {
+        AISTracker sut = new AISTracker();
+        Instant t = Instant.parse("2026-01-01T00:00:00Z");
+
+        sut.update(decode(MESSAGE_24_PART_B), t);
+        sut.update(decode(MESSAGE_24_PART_A), t.plusSeconds(1));
+        // A repeated Part A must not lose the Part B that was heard before it
+        sut.update(decode(MESSAGE_24_PART_A), t.plusSeconds(2));
+        sut.shutdown();
+
+        AISTrack track = sut.getAisTrack(271041815);
+        AISTrack partBOnly = new AISTrack((dk.tbsalling.aismessages.ais.messages.StaticDataReport) decode(MESSAGE_24_PART_B), t);
+        assertEquals("PROGUY", track.getShipName());
+        assertEquals("TC6163", track.getCallsign());
+        assertEquals(partBOnly.getShipType(), track.getShipType());
+        assertEquals(partBOnly.getToBow(), track.getToBow());
+        assertEquals(partBOnly.getToStern(), track.getToStern());
+        assertEquals(partBOnly.getToPort(), track.getToPort());
+        assertEquals(partBOnly.getToStarboard(), track.getToStarboard());
     }
 
     private static void processAISInputStream(InputStream inputStream, Consumer<AISMessage> doSomething) throws Exception {
