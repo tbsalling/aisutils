@@ -211,9 +211,8 @@ public final class AISTrack {
             throw new IllegalArgumentException();
         if (mmsiStatic != -1 && mmsiDynamic != -1 && mmsiStatic != mmsiDynamic)
             throw new IllegalArgumentException("Provided constructor arguments must have same MMSI, not " + mmsiStatic + " and " + mmsiDynamic);
-        if (staticDataReport != null && dynamicDataReport != null && !staticDataReport.getTransponderClass().equals(dynamicDataReport.getTransponderClass())) {
-            throw new IllegalArgumentException("staticDataReport is from transponder class " + staticDataReport.getTransponderClass() + ", dynamicDataReport is from transponder class " + dynamicDataReport.getTransponderClass() + ". They must be the same.");
-        }
+        // The static and the dynamic report may come from different transponder classes: on live data a vessel is
+        // often heard with, say, Class A position reports and a Class B static report. Both are kept.
 
         final Instant timeOfLastUpdate = getTimeOfLastUpdate();
         if (timeOfLastUpdate != null) {
@@ -282,6 +281,10 @@ public final class AISTrack {
                         ((AISMessage) aidToNavigationReport).getSourceMmsi().getMmsi();
     }
 
+    /**
+     * @return the transponder class of the latest dynamic report, or of the static report if no position is known.
+     * A vessel can be heard with reports of both classes; the one its positions come from is given here.
+     */
     public TransponderClass getTransponderClass() {
         return dynamicDataReport != null ? dynamicDataReport.getTransponderClass() : staticDataReport != null ? staticDataReport.getTransponderClass() : null;
     }
