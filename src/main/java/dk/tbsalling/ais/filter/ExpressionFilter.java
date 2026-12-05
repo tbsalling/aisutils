@@ -16,15 +16,15 @@
 
 package dk.tbsalling.ais.filter;
 
+import dk.tbsalling.ais.tracker.AISTrack;
+import dk.tbsalling.ais.tracker.AISTracker;
 import dk.tbsalling.aismessages.ais.messages.AISMessage;
-import org.antlr.v4.runtime.BaseErrorListener;
-import org.antlr.v4.runtime.CharStreams;
-import org.antlr.v4.runtime.CommonTokenStream;
-import org.antlr.v4.runtime.RecognitionException;
-import org.antlr.v4.runtime.Recognizer;
+import dk.tbsalling.aismessages.ais.messages.DynamicDataReport;
+import dk.tbsalling.aismessages.ais.messages.StaticDataReport;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.time.Duration;
+import java.util.Collection;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
@@ -33,20 +33,28 @@ import java.util.function.Predicate;
  *
  * The filtering is stateful in the sense that vessel-related messages are tracked
  * so that e.g. a vessel's position, course and speed is taken into account even
- * when static messages are processed.
+ * when static messages are processed, and its name, call sign and IMO number even
+ * when position messages are processed. To ask about a vessel rather than a message,
+ * use a {@link TrackFilter}.
  *
  * An ExpressionFilter cannot be created directly, but is instantiated through
- * the FilterFactory.newExpressionFilter(...) method.
+ * the FilterFactory.newExpressionFilter(...) methods.
  *
- * The grammar currently supports the following fields:
- * - msgid
- * - mmsi
- * - sog
- * - cog
- * - lat
- * - lng
+ * The grammar supports the following fields:
+ * - msgid         AIS message type, 1-27
+ * - mmsi          the MMSI
+ * - mid           the country code in the MMSI (Maritime Identification Digits), e.g. 219
+ * - imo           IMO number
+ * - type          ship type code, e.g. 35 for military operations
+ * - name          ship name
+ * - callsign      radio call sign
+ * - destination   destination as entered by the crew
+ * - sog           speed over ground, knots
+ * - cog           course over ground, degrees
+ * - lat           latitude, degrees
+ * - lng           longitude, degrees
  *
- * And the following operators:
+ * The following operators for numbers:
  *    <       less than
  *    <=      less than or equals
  *    =       equals
@@ -56,67 +64,73 @@ import java.util.function.Predicate;
  *    in      in set
  *    not in  not in set
  *
- * And the following boolean expressions:
+ * The following operators for texts (name, callsign, destination), which are
+ * compared without regard to case:
+ *    =         equals
+ *    !=        not equals
+ *    like      matches a pattern, where * is any run of characters and ? is one
+ *    not like  does not match a pattern
+ *    in        in set
+ *    not in    not in set
+ *
+ * And the following boolean expressions, where not binds tighter than and,
+ * which binds tighter than or:
+ *    not
  *    and
  *    or
+ *    ( )
+ *
+ * A set is written out, or it is a list which the caller keeps and which is
+ * named in the expression:
+ *    (1, 2, 3)
+ *    ('MAERSK ALFA', 'MAERSK BETA')
+ *    list(sanctioned)
+ *
+ * A comparison with a value which is not known - the name of a vessel which
+ * has not told it yet - is false.
  *
  * Example expressions:
  *    "sog>5.0"
  *    "lat>55.0 and lat<56.0 and lng>9.0 and lng<11.0
  *    "msgid in (1, 2, 3, 5)"
  *    "mmsi not in (219001000, 219000000)"
+ *    "name like 'MAERSK*' or callsign = 'OWIJ'"
+ *    "mid in (219, 220) and type = 35"
+ *    "imo in list(sanctioned) and not (sog < 1)"
  *
  * @author Thomas Borg Salling
  * @see FilterFactory
+ * @see TrackFilter
  */
 class ExpressionFilter implements Predicate<AISMessage> {
 
-    private final Predicate<AISMessage> filter;
+    private final Predicate<Subject> filter;
 
-    private ExpressionFilter() {
-        filter = null;
-    }
+    /** What is known of each vessel. Only its latest reading is needed, so no dynamic history is kept. */
+    private final AISTracker tracker;
 
     /**
      * @param filterExpression the free-text filter expression.
      * @throws IllegalArgumentException if the expression is empty or not valid; the message tells where and why.
      */
     ExpressionFilter(String filterExpression) {
-        if (filterExpression == null || filterExpression.isBlank())
-            throw new IllegalArgumentException("Filter expression is empty.");
+        this(filterExpression, null);
+    }
 
-        List<String> syntaxErrors = new ArrayList<>();
-        BaseErrorListener errorCollector = new BaseErrorListener() {
-            @Override
-            public void syntaxError(Recognizer<?, ?> recognizer, Object offendingSymbol, int line, int charPositionInLine, String msg, RecognitionException e) {
-                syntaxErrors.add("position " + charPositionInLine + ": " + msg);
-            }
-        };
-
-        // Collect syntax errors rather than have ANTLR print them on stderr
-        AisFilterLexer lexer = new AisFilterLexer(CharStreams.fromString(filterExpression));
-        lexer.removeErrorListeners();
-        lexer.addErrorListener(errorCollector);
-
-        AisFilterParser parser = new AisFilterParser(new CommonTokenStream(lexer));
-        parser.removeErrorListeners();
-        parser.addErrorListener(errorCollector);
-
-        // Parse the whole input: the 'filter' rule ends with EOF, so trailing text is an error
-        AisFilterParser.FilterContext parseTree = parser.filter();
-
-        if (!syntaxErrors.isEmpty())
-            throw new IllegalArgumentException("Invalid filter expression \"" + filterExpression + "\": " + String.join("; ", syntaxErrors));
-
-        filter = new FilterExpressionVisitor().visit(parseTree.filterExpression());
-
-        if (filter == null)
-            throw new IllegalArgumentException("Invalid filter expression \"" + filterExpression + "\".");
+    /**
+     * @param filterExpression the free-text filter expression.
+     * @param lists            looks up the lists named in the expression; may be null.
+     * @throws IllegalArgumentException if the expression is empty or not valid; the message tells where and why.
+     */
+    ExpressionFilter(String filterExpression, Function<String, ? extends Collection<?>> lists) {
+        FilterCompiler.Compiled compiled = FilterCompiler.compile(filterExpression, lists, false);
+        filter = compiled.predicate();
+        tracker = compiled.usesVesselOrPosition() ? new AISTracker(msg -> true, Duration.ZERO) : null;
     }
 
     /**
      * Test an incoming aisMessage against the filter expression.
-     * The algorithm is stateful, so that previously detected positions
+     * The algorithm is stateful, so that previously detected positions and static data
      * for a given mmsi are remembered across messages.
      *
      * @param aisMessage
@@ -124,6 +138,15 @@ class ExpressionFilter implements Predicate<AISMessage> {
      */
     @Override
     public boolean test(AISMessage aisMessage) {
-        return filter.test(aisMessage);
+        AISTrack track = null;
+        if (tracker != null && (aisMessage instanceof DynamicDataReport || aisMessage instanceof StaticDataReport)) {
+            try {
+                tracker.update(aisMessage);
+            } catch (RuntimeException e) {
+                // A message the tracker cannot follow is still judged by what it carries itself.
+            }
+            track = tracker.getAisTrack(aisMessage.getSourceMmsi().getMmsi());
+        }
+        return filter.test(new MessageSubject(aisMessage, track));
     }
 }

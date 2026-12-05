@@ -1,5 +1,22 @@
 # Release Notes
 
+## [2.1.0] – unreleased
+
+### New Features
+- **Track filter**: `FilterFactory.newTrackFilter(expression)` returns a `Predicate<AISTrack>`, which tells whether a vessel, as the tracker knows it, satisfies a filter expression. It speaks the same language as the expression filter for messages (without `msgid`), reads everything from the track and keeps no state.
+- **Vessel fields in filter expressions**: `imo`, `type` (ship type code), `name`, `callsign`, `destination` and `mid` (the country code in the MMSI). A static message is judged by what it carries; a position message by what its vessel has told earlier.
+- **Text comparison**: `=`, `!=`, `in ('A', 'B')`, `not in`, and `like` / `not like` with `*` and `?` as wildcards, e.g. `name like 'MAERSK*'`. Case is ignored.
+- **`not` and parentheses**: `not (sog < 1 or mid = 219)`. `not` binds tighter than `and`, which binds tighter than `or`.
+- **Lists kept by the caller**: `imo in list(sanctioned)`, with `FilterFactory.newExpressionFilter(expression, lists)` and `newTrackFilter(expression, lists)`. The list is looked up at every test, so it can be replaced while the filter is in use.
+
+### Changes in behaviour
+- **Vessels heard with both transponder classes**: `AISTracker` now keeps a static report and a position report for the same MMSI even when they come from different transponder classes, for instance Class A position reports and a Class B static report. It used to refuse the second one with `IllegalArgumentException`, which on live data happened for several percent of all vessels. `AISTrack.getTransponderClass()` gives the class of the position report.
+- **Mixed `and` / `or` without parentheses**: `a or b and c` now means `a or (b and c)`. Before, a chain mixing the two was evaluated in a way which depended on the order they were written in. Expressions using only `and` or only `or` are unchanged.
+- **Expression filter and unknown vessels**: testing a message whose vessel the internal tracker cannot follow no longer throws; the message is judged by what it carries.
+- **Error texts**: an unknown word in an expression is now reported as one word, where it starts, rather than letter by letter.
+
+---
+
 ## [2.0.1] – 2026-12-05
 
 ### Bug Fixes
