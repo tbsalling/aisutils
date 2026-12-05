@@ -1,6 +1,6 @@
 # Release Notes
 
-## [2.0.1] – unreleased
+## [2.0.1] – 2026-12-05
 
 ### Bug Fixes
 - **Track history**: `AISTracker` now fills `AISTrack.getDynamicDataHistory()`. It was always empty, because updated tracks were built without the previous track's history. Pruning now drops the entries older than the maximum age (it kept them and dropped the recent ones) and no longer changes `getTimeOfDynamicUpdate()`. Two reports with the same timestamp no longer break the history.
