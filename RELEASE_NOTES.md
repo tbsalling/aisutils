@@ -1,5 +1,19 @@
 # Release Notes
 
+## [2.0.1] – unreleased
+
+### Bug Fixes
+- **Track history**: `AISTracker` now fills `AISTrack.getDynamicDataHistory()`. It was always empty, because updated tracks were built without the previous track's history. Pruning now drops the entries older than the maximum age (it kept them and dropped the recent ones) and no longer changes `getTimeOfDynamicUpdate()`. Two reports with the same timestamp no longer break the history.
+- **Message 24 (class B static data)**: Part A (name) and Part B (call sign, ship type, dimensions) no longer overwrite each other. `AISTrack.getShipName()`, `getCallsign()`, `getShipType()` and the dimension getters answer from whichever part carries the value. `getStaticDataReport()` still returns the most recent report.
+- **Filter expressions**: a malformed or empty expression now throws `IllegalArgumentException` with the position and reason. Before, it threw a bare `IllegalStateException`, or silently ignored trailing text while ANTLR printed the error on stderr.
+- **Dimensions of tracks without static data**: `AISTrack.getToBow()`, `getToStern()`, `getToPort()` and `getToStarboard()` return `null` for a track that has only dynamic data. They threw `NullPointerException`, and so did `toString()` and the KML export for such a track.
+
+### Improvements
+- **History length**: new constructor `AISTracker(Predicate<AISMessage>, Duration)` sets how long dynamic history is kept; `Duration.ZERO` keeps none. The default stays 6 hours. Because history is now really kept, long-running trackers use more memory than with 2.0.0; pass a shorter duration if that matters.
+- **Filter expressions**: `lat` and `lng` accept whole numbers, e.g. `lat > 55`.
+
+---
+
 ## [2.0.0] – 2026-12-04
 
 ### Breaking Changes
