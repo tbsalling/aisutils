@@ -188,20 +188,79 @@ The expression grammar supports a number of free text expressions. Other possibl
 ```
 FilterFactory.newExpressionFilter("msgid=3 or msgid=5");
 FilterFactory.newExpressionFilter("msgid in (1, 2, 3, 5)");
-FilterFactory.newExpressionFilter("msgid not in (1, 2, 3, 5");
+FilterFactory.newExpressionFilter("msgid not in (1, 2, 3, 5)");
 FilterFactory.newExpressionFilter("mmsi > 100000000 and mmsi < 219000000 and msgid in (1, 2, 3, 5)");
 FilterFactory.newExpressionFilter("sog > 5.0");
 FilterFactory.newExpressionFilter("cog < 180.0");
 FilterFactory.newExpressionFilter("lat > 55.0 and lat < 55.5 and lng > 10.0 and lng < 10.5");
+FilterFactory.newExpressionFilter("name like 'MAERSK*' or callsign = 'OWIJ'");
+FilterFactory.newExpressionFilter("mid in (219, 220) and type = 35");
+FilterFactory.newExpressionFilter("not (sog < 1 or imo in (9288710, 9247443))");
 etc.
 ```
+
+The fields are:
+
+| Field | Meaning |
+|---|---|
+| `msgid` | AIS message type, 1-27 |
+| `mmsi` | the MMSI |
+| `mid` | the country code in the MMSI (Maritime Identification Digits), e.g. 219 and 220 for Denmark |
+| `imo` | IMO number |
+| `type` | ship type code as transmitted, e.g. 35 for military operations |
+| `name`, `callsign`, `destination` | texts, compared without regard to case |
+| `sog`, `cog` | speed over ground in knots, course over ground in degrees |
+| `lat`, `lng` | position in degrees |
+
+Numbers are compared with `=`, `!=`, `<`, `<=`, `>`, `>=`, `in (...)` and `not in (...)`.
+Texts are compared with `=`, `!=`, `in ('A', 'B')`, `not in (...)`, and with `like` and `not like`,
+where `*` in the pattern stands for any run of characters and `?` for exactly one: `name like 'MHV 8*'`.
+Texts are written in single or double quotes.
+
+Comparisons are combined with `not`, `and`, `or` and parentheses. `not` binds tighter than `and`,
+which binds tighter than `or`.
+
+#### Lists kept by the caller
+
+A long or changing set of values need not be written into the expression. Name a list instead,
+and hand the filter a function which looks lists up:
+
+```
+Map<String, Collection<?>> lists = new ConcurrentHashMap<>();
+lists.put("sanctioned", Set.of(9288710, 9247443));
+
+Predicate<AISMessage> filter = FilterFactory.newExpressionFilter("imo in list(sanctioned)", lists::get);
+```
+
+The function is asked every time the filter is tested, so a list can be replaced at any time;
+hand out a new collection when the content changes. A list can hold numbers or texts. An
+expression which names a list the function does not know is rejected.
 
 A malformed or empty expression makes `newExpressionFilter` throw an `IllegalArgumentException`
 whose message tells the position and the reason.
 
-For position, speed, and course comparisons, unavailable readings do not match any
-comparison, including `!=`. Static messages use the latest tracked dynamic reading
-for the same MMSI; messages without a relevant reading do not match.
+A value which is not known does not match any comparison, including `!=` and `not in`:
+a position which is unavailable, or the name of a vessel which has not told it yet.
+
+A message is judged by what it carries itself, and otherwise by what its vessel has told
+earlier: static messages use the latest tracked position, speed and course for the same
+MMSI, and position messages use the latest tracked name, call sign, IMO number, ship type
+and destination. The filter therefore remembers vessels between messages.
+
+### Track filter
+
+To ask about a vessel rather than about a message, filter tracks. A track filter speaks
+the same language, and answers for an `AISTrack` from the `AISTracker`:
+
+```
+Predicate<AISTrack> navy = FilterFactory.newTrackFilter("mid in (219, 220) and type = 35");
+
+tracker.getAisTracks().stream().filter(navy).forEach(...);
+```
+
+A track filter reads everything from the track it is shown and remembers nothing, so a
+track can be tested again whenever it has changed. `msgid` cannot be used, as a track is
+not a message. `newTrackFilter(expression, lists)` takes lists like the expression filter.
 
 ### Doublet filter
 In some systems it is normal to observe duplicate AIS messages in the message stream. This
@@ -300,7 +359,7 @@ all you need to do is add these lines to your pom.xml:
 <dependency>
     <groupId>dk.tbsalling</groupId>
     <artifactId>aisutils</artifactId>
-    <version>2.0.0</version>
+    <version>2.0.1</version>
 </dependency>
 ```
 
@@ -322,7 +381,7 @@ Then add this to the pom.xml file of your own Java Maven project:
 <dependency>
     <groupId>dk.tbsalling</groupId>
     <artifactId>aisutils</artifactId>
-    <version>2.0.0</version>
+    <version>2.0.1</version>
 </dependency>
 ```
 
