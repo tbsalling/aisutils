@@ -53,6 +53,22 @@ class AisTrackDeletedEventTest {
     }
 
     @Test
+    void getEventId_isStablePerEventAndDiffersBetweenDeletionsOfSameTrack() {
+        // Arrange
+        AisTrackDeletedEvent sut = new AisTrackDeletedEvent(mockAisTrack);
+        AisTrackDeletedEvent other = new AisTrackDeletedEvent(mockAisTrack);
+
+        // Act
+        java.util.UUID eventId = sut.getEventId();
+
+        // Assert
+        assertNotNull(eventId);
+        assertEquals(eventId, sut.getEventId());
+        assertNotEquals(eventId, other.getEventId());
+        assertTrue(sut.toString().contains(eventId.toString()));
+    }
+
+    @Test
     void getMmsi_returnsCorrectValue() {
         // Arrange
         long expectedMmsi = 777777777L;

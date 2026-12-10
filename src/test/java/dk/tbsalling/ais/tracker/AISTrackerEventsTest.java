@@ -23,13 +23,22 @@ public class AISTrackerEventsTest {
 
     @Test
     public void testEvents() throws Exception {
+        // Base stations in the recording are tracked by default
+        assertEvents(new AISTracker(), 971, 7, 6, 846, 125);
+    }
+
+    @Test
+    public void testEventsWithoutBaseStations() throws Exception {
+        assertEvents(new AISTracker(AISTrackerOptions.defaults().withBaseStationsTracked(false)), 939, 7, 6, 816, 123);
+    }
+
+    private void assertEvents(AISTracker aisTracker, int numCreated, int numUpdated, int numDynamicsUpdated, int numDeleted, int numTracks) throws Exception {
         final AtomicInteger numWallclockEvents = new AtomicInteger();
         final AtomicInteger numCreateEvents = new AtomicInteger();
         final AtomicInteger numUpdateEvents = new AtomicInteger();
         final AtomicInteger numDynamicUpdateEvents = new AtomicInteger();
         final AtomicInteger numDeleteEvents = new AtomicInteger();
 
-        AISTracker aisTracker = new AISTracker();
         aisTracker.setStalePeriod(Duration.ofMinutes(10));
         aisTracker.setStaleCheckPeriod(Duration.ofMinutes(1));
         aisTracker.setTaskExecutor(MoreExecutors.newDirectExecutorService());
@@ -88,11 +97,11 @@ public class AISTrackerEventsTest {
 
         assertTrue(aisTracker.isShutdown());
         assertEquals(1001, numWallclockEvents.get());
-        assertEquals(939, numCreateEvents.get());
-        assertEquals(7, numUpdateEvents.get());
-        assertEquals(6, numDynamicUpdateEvents.get());
-        assertEquals(816, numDeleteEvents.get());
-        assertEquals(123, aisTracker.getNumberOfAisTracks());
+        assertEquals(numCreated, numCreateEvents.get());
+        assertEquals(numUpdated, numUpdateEvents.get());
+        assertEquals(numDynamicsUpdated, numDynamicUpdateEvents.get());
+        assertEquals(numDeleted, numDeleteEvents.get());
+        assertEquals(numTracks, aisTracker.getNumberOfAisTracks());
     }
 
     private void processAISInputStream(InputStream inputStream, Consumer<AISMessage> doSomething) throws Exception {

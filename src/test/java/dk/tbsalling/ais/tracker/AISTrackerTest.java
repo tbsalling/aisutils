@@ -38,7 +38,7 @@ public class AISTrackerTest {
 
     @Test
     public void testGetNumberOfAisTracks() {
-        assertEquals(922, tracker.getNumberOfAisTracks());
+        assertEquals(953, tracker.getNumberOfAisTracks());
     }
 
     @Test
@@ -73,7 +73,7 @@ public class AISTrackerTest {
     @Test
     public void testGetAisTracks() throws Exception {
         Set<AISTrack> aisTracks = tracker.getAisTracks();
-        assertEquals(922, aisTracks.size());
+        assertEquals(953, aisTracks.size());
 
         final boolean[] found = {false};
         aisTracks.forEach(track -> { if (track.getMmsi() == 236037000) found[0] = true; });

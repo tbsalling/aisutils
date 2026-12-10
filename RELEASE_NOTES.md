@@ -1,5 +1,24 @@
 # Release Notes
 
+## [Unreleased]
+
+### New Features
+- **Track expiry policy**: `AISTrackerOptions.withExpiryPolicy(TrackExpiryPolicy)` lets the application decide per track when it is deleted. The policy is given the track as an immutable snapshot, the time its last usable position was heard, the kind of report that position came from (`PositionReportKind`: `DYNAMIC`, `AID_TO_NAVIGATION` or `BASE_STATION`) and the evaluation time. It replaces the default rule of 30 minutes without any update. A policy which throws for a track is logged; that track is kept and the others are still judged.
+- **Expiry on a silent feed**: `AISTracker.expireTracks(Instant)` evaluates expiry at a given time, from any thread, and returns the number of tracks deleted. `AISTrackerOptions.withScheduledExpiry(Duration)` has the tracker do it at a fixed interval, optionally by a `Clock` of your own. Neither moves the tracker's wallclock, so later messages are not refused. Without them tracks still expire only as messages arrive, as before.
+- **Time of position heard**: `AISTrack.getTimeOfLastUsablePosition()` and `getKindOfLastUsablePosition()` tell when and from what kind of report the track last got a usable position. The time is the reception time in the metadata of the message, kept apart from the timestamp which orders the updates. Static reports and reports without an available position leave it unchanged.
+- **Explicit heard time**: `AISTracker.update(message, timeTrackerUpdated, timeHeardByReceiver)` uses the supplied heard time for position expiry, even when message metadata has a different reception time.
+- **Base stations**: base station reports (Message 4) create and update tracks, with `AISTrack.getBaseStationReport()`, `getTimeOfBaseStationUpdate()`, coordinates and the usual events.
+- **Tracker options**: `new AISTracker(AISTrackerOptions)` configures message filter, history length, base station tracking and expiry in one place. The existing constructors remain.
+- **Identifiable deletions**: `AisTrackDeletedEvent.getEventId()` gives each deletion an id of its own.
+
+### Changes in behaviour
+- **Base stations are tracked by default**, also by the existing constructors `AISTracker()`, `AISTracker(Predicate)` and `AISTracker(Predicate, Duration)`. Applications will see tracks and events for base stations, which were ignored before. `AISTrackerOptions.defaults().withBaseStationsTracked(false)` gives the earlier behaviour.
+- **An MMSI heard with several kinds of position reports**: `AISTrack.getLatitude()` and `getLongitude()` answer from the latest accepted report carrying a position, whichever kind it is; a vessel's position report used to win over an aid-to-navigation report regardless of age. An aid-to-navigation report for an MMSI which already has a track no longer discards the static and dynamic data of that track.
+- **A track updated while it is being judged is not deleted**: a track is only deleted if it is unchanged since expiry was evaluated for it.
+- **`update(AISMessage)`** uses the system time when the metadata of the message has no reception time; it threw `NullPointerException`.
+
+---
+
 ## [2.1.0] – 2026-12-05
 
 ### New Features

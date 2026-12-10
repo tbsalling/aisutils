@@ -143,6 +143,139 @@ CREATED: AisTrack{mmsi=205264890, transponderClass=A, callsign='null', shipName=
 ...
 ```
 
+### Base stations
+
+Base station reports (AIS message 4) are tracked like other position reports. A base station gets an `AISTrack`
+with its position, and the tracker publishes the usual created, updated, dynamics-updated and deleted events for it:
+
+``` java
+AISTrack station = tracker.getAisTrack(2444012);
+BaseStationReport report = station.getBaseStationReport();   // the latest report
+Instant updated = station.getTimeOfBaseStationUpdate();      // when the tracker was updated with it
+Double latitude = station.getLatitude();                     // null if the station reports no position
+Double longitude = station.getLongitude();
+```
+
+This holds for all constructors of `AISTracker`, also the ones which existed before; earlier versions ignored
+base stations. To leave them out, turn it off:
+
+``` java
+AISTracker tracker = new AISTracker(AISTrackerOptions.defaults().withBaseStationsTracked(false));
+```
+
+`AISTrackerOptions` carries the whole configuration of a tracker. `AISTrackerOptions.defaults()` is the same as
+`new AISTracker()`; change what you need with `withMessageFilter(...)`, `withDynamicDataHistoryMaxAge(...)`,
+`withBaseStationsTracked(...)`, `withExpiryPolicy(...)` and `withScheduledExpiry(...)`.
+
+### Track expiry
+
+A track which is no longer heard is deleted, and an `AisTrackDeletedEvent` is published. If the vessel is heard
+again later, it gets a new track.
+
+By default a track is deleted when it has had no update of any kind for more than 30 minutes. A static report
+counts as an update, so a vessel which only sends its name keeps its track, and its last position, alive.
+
+#### Deciding per track
+
+To decide differently, give the tracker a `TrackExpiryPolicy`. It replaces the default rule. It is asked about one
+track at a time and is given
+
+- the track, as an immutable snapshot;
+- the time when the last usable position of the track was heard;
+- the kind of report that position came from: `DYNAMIC` (a vessel or aircraft), `AID_TO_NAVIGATION` or `BASE_STATION`;
+- the time at which expiry is evaluated.
+
+``` java
+TrackExpiryPolicy policy = (track, positionHeard, kind, now) -> {
+    if (positionHeard == null)   // only static reports heard, or no position available
+        return track.getTimeOfLastUpdate().isBefore(now.minus(Duration.ofMinutes(30)));
+    Duration maxAge = switch (kind) {
+        case DYNAMIC -> Duration.ofMinutes(10);
+        case AID_TO_NAVIGATION -> Duration.ofMinutes(30);
+        case BASE_STATION -> Duration.ofHours(1);
+    };
+    return positionHeard.isBefore(now.minus(maxAge));
+};
+
+AISTracker tracker = new AISTracker(AISTrackerOptions.defaults().withExpiryPolicy(policy));
+```
+
+A position is usable when both latitude and longitude are available; 0° is a position like any other. Static
+reports, and reports without an available position, leave the time and the kind as they were. So with a policy
+like the one above, static updates do not keep a track alive. The two values are null for a track which never had
+a usable position; the policy decides what happens to those. The same values can be read from the track with
+`getTimeOfLastUsablePosition()` and `getKindOfLastUsablePosition()`.
+
+The policy decides the boundary too: the one above keeps a vessel heard exactly 10 minutes ago. If the policy
+throws an exception for a track, the exception is logged (`java.util.logging`, logger
+`dk.tbsalling.ais.tracker.AISTracker`), that track is kept, and the other tracks are still judged.
+
+#### Two kinds of time
+
+The tracker keeps two times apart:
+
+- The *tracker update time* orders the updates. It is the `timeTrackerUpdated` given to either
+  `update(message, timeTrackerUpdated)` or `update(message, timeTrackerUpdated, timeHeardByReceiver)`.
+  With `update(message)`, it is the reception time in the message metadata, or the system time if there is none.
+  It must never go backwards; a message older than the previous one is refused. It is what `getTimeOfLastUpdate()`,
+  `getTimeOfDynamicUpdate()` and the like return, and it drives the tracker's wallclock.
+- The time a *position was heard* is the reception time in the metadata of the message, and the tracker update time
+  only if the metadata has none. Alternatively, `update(message, timeTrackerUpdated, timeHeardByReceiver)` explicitly
+  supplies `timeHeardByReceiver`, overriding the metadata. It is what `getTimeOfLastUsablePosition()` returns and what a policy is given.
+  It is the time of the latest accepted report with a usable position, also if that report was heard before an earlier one.
+
+When replaying a recording with timestamps of your own, the two differ. A report without a position updates the
+track, so `getLatitude()` returns null afterwards, but the time the position was last heard stays that of the
+earlier report.
+
+#### When the feed is silent
+
+As messages arrive, the tracker evaluates expiry about once a minute, at the timestamp of the latest message. When
+no messages arrive, that does not happen. There are two ways to have tracks expire anyway.
+
+Call `expireTracks` yourself, from any thread, with the time to judge at. It returns the number of tracks deleted:
+
+``` java
+int deleted = tracker.expireTracks(Instant.now());
+```
+
+Or let the tracker do it at a fixed interval:
+
+``` java
+AISTracker tracker = new AISTracker(AISTrackerOptions.defaults()
+    .withExpiryPolicy(policy)
+    .withScheduledExpiry(Duration.ofSeconds(30)));
+...
+tracker.shutdown();   // also stops the scheduled expiry
+```
+
+Scheduled expiry is off unless asked for. It takes the time from the system clock, or from a `Clock` given as a
+second argument, and one evaluation ends before the next begins.
+
+Neither of the two moves the tracker's wallclock. Evaluating at a time later than the latest message does not cause
+later messages to be refused, and does not change when expiry is evaluated as messages arrive. Both work with the
+default 30 minute rule as well as with a policy.
+
+#### Deletion is safe against updates
+
+The policy is called without the tracker being locked, so the tracker can be updated and read meanwhile, and several
+evaluations can run at once. A track is only deleted if it is still the track that was judged. If it was updated,
+or was deleted and created anew, while the policy was deciding, it stays, and is judged again next time.
+
+Each deletion is published as exactly one `AisTrackDeletedEvent`, which carries the deleted track and an id of its
+own:
+
+``` java
+@Subscribe
+public void handleEvent(AisTrackDeletedEvent event) {
+    UUID deletion = event.getEventId();     // unique to this deletion
+    AISTrack track = event.getAisTrack();   // the track as it was when deleted
+}
+```
+
+A vessel whose track is deleted, heard again and deleted again gives two events with different ids. Events are
+delivered asynchronously, as all events of the tracker are.
+
 ## AIS Filter
 
 The AIS filter package offers a number of different filters, which can be used to filter AIS messages in a stream of messages.
