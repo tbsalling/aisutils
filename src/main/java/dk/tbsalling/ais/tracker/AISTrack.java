@@ -460,29 +460,33 @@ public final class AISTrack {
     public Integer getToBow()  {
         if (staticDataReport != null)
             return dimension(staticDataReport.getToBow(), StaticDataReport::getToBow);
-        // Written out, as a conditional expression mixing int and null would unbox the null
-        return aidToNavigationReport != null ? Integer.valueOf(aidToNavigationReport.getToBow()) : null;
+        if (aidToNavigationReport == null)
+            return null;
+        return aidToNavigationReport.getToBow();
     }
 
     public Integer getToStern()  {
         if (staticDataReport != null)
             return dimension(staticDataReport.getToStern(), StaticDataReport::getToStern);
-        // Written out, as a conditional expression mixing int and null would unbox the null
-        return aidToNavigationReport != null ? Integer.valueOf(aidToNavigationReport.getToStern()) : null;
+        if (aidToNavigationReport == null)
+            return null;
+        return aidToNavigationReport.getToStern();
     }
 
     public Integer getToStarboard()  {
         if (staticDataReport != null)
             return dimension(staticDataReport.getToStarboard(), StaticDataReport::getToStarboard);
-        // Written out, as a conditional expression mixing int and null would unbox the null
-        return aidToNavigationReport != null ? Integer.valueOf(aidToNavigationReport.getToStarboard()) : null;
+        if (aidToNavigationReport == null)
+            return null;
+        return aidToNavigationReport.getToStarboard();
     }
 
     public Integer getToPort()  {
         if (staticDataReport != null)
             return dimension(staticDataReport.getToPort(), StaticDataReport::getToPort);
-        // Written out, as a conditional expression mixing int and null would unbox the null
-        return aidToNavigationReport != null ? Integer.valueOf(aidToNavigationReport.getToPort()) : null;
+        if (aidToNavigationReport == null)
+            return null;
+        return aidToNavigationReport.getToPort();
     }
 
     /** A dimension of 0 means "not available"; the other part of a Message 24 pair may then know it. */

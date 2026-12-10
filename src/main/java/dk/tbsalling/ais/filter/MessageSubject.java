@@ -40,7 +40,9 @@ record MessageSubject(AISMessage message, AISTrack track) implements Subject {
     @Override
     public Integer type() {
         ShipType own = message instanceof StaticDataReport report ? report.getShipType() : null;
-        return own != null ? Integer.valueOf(own.getCode()) : track == null ? null : known().type();
+        if (own != null)
+            return own.getCode();
+        return track == null ? null : known().type();
     }
 
     @Override
@@ -80,14 +82,14 @@ record MessageSubject(AISMessage message, AISTrack track) implements Subject {
     @Override
     public Double lat() {
         if (message instanceof DynamicDataReport report)
-            return Double.valueOf(report.getLatitude());
+            return report.getLatitude();
         return message instanceof StaticDataReport && track != null ? known().lat() : null;
     }
 
     @Override
     public Double lng() {
         if (message instanceof DynamicDataReport report)
-            return Double.valueOf(report.getLongitude());
+            return report.getLongitude();
         return message instanceof StaticDataReport && track != null ? known().lng() : null;
     }
 }
