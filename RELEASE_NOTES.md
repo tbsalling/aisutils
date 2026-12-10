@@ -1,6 +1,6 @@
 # Release Notes
 
-## [Unreleased]
+## [2.1.1] – 2026-12-10
 
 ### New Features
 - **Track expiry policy**: `AISTrackerOptions.withExpiryPolicy(TrackExpiryPolicy)` lets the application decide per track when it is deleted. The policy is given the track as an immutable snapshot, the time its last usable position was heard, the kind of report that position came from (`PositionReportKind`: `DYNAMIC`, `AID_TO_NAVIGATION` or `BASE_STATION`) and the evaluation time. It replaces the default rule of 30 minutes without any update. A policy which throws for a track is logged; that track is kept and the others are still judged.

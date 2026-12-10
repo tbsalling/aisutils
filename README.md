@@ -492,7 +492,7 @@ all you need to do is add these lines to your pom.xml:
 <dependency>
     <groupId>dk.tbsalling</groupId>
     <artifactId>aisutils</artifactId>
-    <version>2.1.0</version>
+    <version>2.1.1</version>
 </dependency>
 ```
 
@@ -514,7 +514,7 @@ Then add this to the pom.xml file of your own Java Maven project:
 <dependency>
     <groupId>dk.tbsalling</groupId>
     <artifactId>aisutils</artifactId>
-    <version>2.1.0</version>
+    <version>2.1.1</version>
 </dependency>
 ```
 
