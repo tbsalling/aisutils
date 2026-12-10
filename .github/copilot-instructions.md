@@ -10,25 +10,27 @@ AISutils is a Java library for processing AIS (Automatic Identification System) 
 - **Purpose**: Maintains vessel state by consolidating information from different AIS message types
 - **Main Class**: `AISTracker` - receives AIS messages and updates vessel tracks
 - **Track Representation**: `AISTrack` - represents the complete state of a vessel (position, name, callsign, speed, etc.)
-- **Event System**: Uses Google Guava EventBus for track lifecycle events (created, updated, deleted)
-- **Thread Safety**: The tracker is thread-safe and can be queried from multiple threads
+- **Event System**: `TrackEventEmitter` publishes lifecycle events through Guava EventBus; event types live in `dk.tbsalling.ais.tracker.events`
+- **Thread Safety**: Tracker state can be queried from multiple threads
 
 ### 2. AIS Filter (`dk.tbsalling.ais.filter`)
 - **Purpose**: Filters AIS messages based on various criteria
-- **Implementation**: Uses Java `Predicate<AISMessage>` interface
-- **Expression Filter**: Allows free-text filter expressions (e.g., "msgid=3", "lat > 55.0 and lng < 10.0")
-- **Doublet Filter**: Removes duplicate messages within a time window
-- **Filter Factory**: `FilterFactory` - creates filter instances
+- **Message Filters**: `ExpressionFilter` and `DoubletFilter` implement message filtering; `FilterFactory` exposes common filter construction
+- **Expression Pipeline**: `AisFilter.g4` defines the ANTLR grammar; `FilterCompiler` and `FilterExpressionVisitor` turn expressions into predicates
+- **Track Filters**: `TrackFilter` evaluates predicates against `AISTrack` separately from message filters
+
+### 3. KML Export (`dk.tbsalling.ais.exporter`)
+- `KMLExporter` converts tracks into KML for Google Earth. Demo applications are in the tracker and exporter `demo` packages.
 
 ## Technology Stack
 
 - **Language**: Java 25
 - **Build Tool**: Maven
 - **Key Dependencies**:
-  - `aismessages` (5.0.0) - AIS message parsing
-  - Google Guava (31.1-jre) - Event bus and collections
-  - ANTLR4 (4.12.0) - Expression parser for filter grammar
-- **Testing**: JUnit Jupiter 5.9.2
+  - `aismessages`  - AIS message parsing
+  - Google Guava  - Event bus and collections
+  - ANTLR  - expression grammar and parser generation
+  - JUnit Jupiter and Mockito - tests
 
 ## Java 25 Features
 
