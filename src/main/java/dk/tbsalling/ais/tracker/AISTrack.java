@@ -549,11 +549,11 @@ public final class AISTrack {
     }
 
     public Integer getTrueHeading()  {
-        return dynamicDataReport instanceof ExtendedDynamicDataReport ? ((ExtendedDynamicDataReport) dynamicDataReport).getTrueHeading() : null;
+        return dynamicDataReport instanceof ExtendedDynamicDataReport report ? report.getTrueHeading() : null;
     }
 
     public Integer getSecond()  {
-        return dynamicDataReport instanceof ExtendedDynamicDataReport ? ((ExtendedDynamicDataReport) dynamicDataReport).getSecond() :
+        return dynamicDataReport instanceof ExtendedDynamicDataReport report ? report.getSecond() :
                 aidToNavigationReport != null ? aidToNavigationReport.getSecond() : null;
     }
 
